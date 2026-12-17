@@ -390,6 +390,27 @@ textarea { resize: vertical; }
 .truth h3, .review h3 { color: var(--pink); }
 
 /* АДА */
+/* Аккаунт */
+.acc-btn { display: inline-flex; align-items: center; gap: 7px; border-color: #ffffff40; }
+.acc-dot { width: 8px; height: 8px; border-radius: 50%; background: #5fbf7a; box-shadow: 0 0 0 3px #5fbf7a26; }
+.lnk { background: none; border: 0; padding: 0; color: #ffb3b9; text-decoration: underline; text-underline-offset: 3px; font: inherit; cursor: pointer; }
+.lnk:hover { color: #fff; }
+.acc-dlg h3 { margin: 0 0 6px; font: 26px/1.1 var(--f-title); letter-spacing: .02em; }
+.acc-why { margin: 0 0 16px; }
+.acc-form { display: grid; gap: 12px; margin-top: 4px; }
+.acc-f { display: grid; gap: 5px; font-size: 14px; color: var(--mut); }
+.acc-f input { color: var(--ink); }
+.acc-f input[name=code] { font: 26px/1.2 var(--f-doc); letter-spacing: .3em; text-align: center; }
+.acc-err { margin: 0; min-height: 1.2em; color: #ff8a93; font-size: 14px; }
+.acc-err:empty { min-height: 0; }
+.acc-links { display: flex; flex-wrap: wrap; gap: 10px 20px; margin: 16px 0 0; font-size: 15px; }
+.acc-links .lnk { min-height: 32px; }
+.g-btn { width: 100%; display: flex; align-items: center; justify-content: center; gap: 10px; background: #fff; color: #1f1f1f; }
+.acc-or { display: flex; align-items: center; gap: 12px; margin: 16px 0 4px; color: var(--mut); font-size: 13px; }
+.acc-or::before, .acc-or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.acc-me { display: grid; gap: 2px; margin: 10px 0 14px; }
+.acc-me b { font-size: 18px; word-break: break-all; }
+.acc-perks { margin: 0 0 18px; padding-left: 18px; display: grid; gap: 6px; color: var(--mut); }
 .ada-head { display: flex; gap: 14px; align-items: center; margin-bottom: 12px; }
 .ada-head h3 { margin: 0; }
 .ada-eye { display: flex; gap: 6px; background: #000; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); }

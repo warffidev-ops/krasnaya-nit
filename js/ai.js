@@ -1,21 +1,28 @@
 // ИИ-слой. Внутри Claude работает через возможность страницы «sample»,
 // на сайте и в APK — через посредника в Supabase (там хранится ключ API, модель Claude Haiku 5.5).
+// Посредник отвечает только вошедшим игрокам: запрос несёт токен аккаунта, у каждого свой дневной лимит.
 // Главное правило: ИИ получает разгадку только как скрытый контекст и никогда её не меняет.
 // Записываемые в дело показания ИИ может выбрать лишь из заранее заданного списка.
 
 import { sus, item, MOODS } from './engine.js';
+import { token, user } from './auth.js';
 
 const PROXY = 'https://dfoxcjcoacuvgymbhfhw.supabase.co/functions/v1/krasnaya-nit-ai';
 
 let sample = null;   // Claude внутри артефакта
 let proxy = false;   // посредник отвечает и настроен
 
+const err = code => Object.assign(new Error(code), { code });
+
 async function viaProxy(task, prompt) {
+  const tk = await token();
+  if (!tk) throw err('login_required');
   const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
   try {
-    const r = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task, prompt }), signal: ctl.signal });
+    const r = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ task, prompt }), signal: ctl.signal });
     const body = await r.json().catch(() => ({}));
-    if (r.status === 429) throw Object.assign(new Error('rate_limited'), { code: 'rate_limited' });
+    if (r.status === 401) throw err('login_required');
+    if (r.status === 429) throw err(body.error === 'daily_limit' ? 'daily_limit' : 'rate_limited');
     if (!r.ok) throw Object.assign(new Error(body.error || 'proxy ' + r.status), { code: body.error });
     return body;
   } finally { clearTimeout(t); }
@@ -25,7 +32,7 @@ async function viaProxy(task, prompt) {
 async function ask(task, prompt, json) {
   if (sample) return json ? sample.json(prompt, { modelTier: task === 'hint' || task === 'review' ? 'quick' : 'default' })
     : sample(prompt, { modelTier: 'quick' });
-  if (!proxy) throw Object.assign(new Error('off'), { code: 'not_granted' });
+  if (!proxy) throw err('not_granted');
   const r = await viaProxy(task, prompt);
   return json ? r.data : { text: r.text };
 }
@@ -42,7 +49,10 @@ export async function initAI() {
   } catch { proxy = false; }
   return proxy;
 }
-export const aiOn = () => !!sample || proxy;
+/** ИИ отвечает прямо сейчас: внутри Claude или вошедшему игроку. */
+export const aiOn = () => !!sample || (proxy && !!user());
+/** Посредник работает, но игрок не вошёл. */
+export const needsLogin = () => !sample && proxy && !user();
 
 const brief = C => `Дело «${C.title}». ${C.place}, ${C.when}. Жертва: ${C.victim.name}, ${C.victim.age} лет. ${C.intro.join(' ')}`;
 

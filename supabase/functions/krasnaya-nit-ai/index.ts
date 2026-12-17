@@ -1,6 +1,7 @@
 // «Красная нить» — посредник между игрой и Claude API (Supabase Edge Function).
 // Ключ Anthropic хранится только здесь, в секрете ANTHROPIC_API_KEY, и в игру не попадает.
 // Игра присылает {task, prompt}; модель, ограничения и формат ответа задаёт сервер, а не игра.
+// ИИ доступен только вошедшим игрокам: запрос несёт их токен Supabase, у каждого свой дневной лимит.
 // GET — проверка, что ИИ настроен (бесплатно, к Claude не обращается).
 
 import Anthropic from "npm:@anthropic-ai/sdk@1.22.0";
@@ -15,9 +16,14 @@ const ORIGINS = new Set([
   "http://localhost:8766",
 ]);
 
-// Лимиты на один экземпляр функции. Настоящий потолок расходов — лимит трат в Claude Console.
-const PER_IP_PER_HOUR = 80;
-const ALL_PER_HOUR = 800;
+// Сколько запросов к ИИ в сутки (UTC) можно одному игроку. Счётчик хранится в базе (knit_ai_take).
+const DAILY_PER_USER = 150;
+// Общий потолок на один экземпляр функции. Настоящий потолок расходов — лимит трат в Claude Console.
+const ALL_PER_HOUR = 1500;
+
+// Проект Supabase и его публичный ключ (тот же, что в игре; секретом не является).
+const SB_URL = Deno.env.get("SUPABASE_URL") ?? "https://dfoxcjcoacuvgymbhfhw.supabase.co";
+const SB_PUBLIC = "sb_publishable_JaqW8OUyNvhlOq7RJ2Zr3w_0fLgzolQ";
 
 const SYSTEM =
   "Ты — движок текстов детективной игры «Красная нить»: реплики подозреваемых, подсказки напарника АДА, " +
@@ -50,24 +56,32 @@ const TASKS: Record<string, { json?: Record<string, unknown>; maxTokens: number 
   review: { maxTokens: 1536 },
 };
 
-const hits = new Map<string, { n: number; until: number }>();
 let total = { n: 0, until: 0 };
-
-function allow(ip: string): boolean {
+function allowAll(): boolean {
   const now = Date.now();
   if (now > total.until) total = { n: 0, until: now + 3_600_000 };
-  const h = hits.get(ip);
-  const cur = h && now < h.until ? h : { n: 0, until: now + 3_600_000 };
-  if (cur.n >= PER_IP_PER_HOUR || total.n >= ALL_PER_HOUR) return false;
-  cur.n++; total.n++;
-  hits.set(ip, cur);
-  if (hits.size > 5000) for (const [k, v] of hits) if (now > v.until) hits.delete(k);
+  if (total.n >= ALL_PER_HOUR) return false;
+  total.n++;
   return true;
+}
+
+/** Засчитать запрос игроку. Возвращает число запросов за сегодня или null, если токен недействителен. */
+async function take(token: string): Promise<number | null> {
+  const r = await fetch(`${SB_URL}/rest/v1/rpc/knit_ai_take`, {
+    method: "POST",
+    headers: { apikey: SB_PUBLIC, Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: "{}",
+  });
+  if (r.status === 401 || r.status === 403) return null;
+  if (!r.ok) throw new Error(`knit_ai_take ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const n = Number(await r.json());
+  if (!Number.isFinite(n)) return null;
+  return n;
 }
 
 function cors(origin: string | null): Record<string, string> {
   return origin && ORIGINS.has(origin)
-    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "content-type", "Access-Control-Max-Age": "86400", Vary: "Origin" }
+    ? { "Access-Control-Allow-Origin": origin, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "authorization, content-type", "Access-Control-Max-Age": "86400", Vary: "Origin" }
     : { Vary: "Origin" };
 }
 
@@ -92,7 +106,7 @@ Deno.serve(async (req) => {
   const h = cors(origin);
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
   if (origin && !ORIGINS.has(origin)) return reply(403, { error: "origin" }, h);
-  if (req.method === "GET") return reply(200, { ok: !!client, model: MODEL }, h);
+  if (req.method === "GET") return reply(200, { ok: !!client, model: MODEL, login: true, daily: DAILY_PER_USER }, h);
   if (req.method !== "POST") return reply(405, { error: "method" }, h);
   if (!client) return reply(503, { error: "not_configured" }, h);
 
@@ -107,8 +121,18 @@ Deno.serve(async (req) => {
   const spec = TASKS[task];
   if (!spec || !prompt.trim() || prompt.length > MAX_PROMPT) return reply(400, { error: "bad_request" }, h);
 
-  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || "unknown";
-  if (!allow(ip)) return reply(429, { error: "rate_limited" }, h);
+  const token = (req.headers.get("authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+  if (!token || token === SB_PUBLIC) return reply(401, { error: "login_required" }, h);
+  let used: number | null;
+  try {
+    used = await take(token);
+  } catch (err) {
+    console.error("limit check failed:", err);
+    return reply(502, { error: "limit_check" }, h);
+  }
+  if (used === null) return reply(401, { error: "login_required" }, h);
+  if (used > DAILY_PER_USER) return reply(429, { error: "daily_limit", daily: DAILY_PER_USER }, h);
+  if (!allowAll()) return reply(429, { error: "rate_limited" }, h);
 
   try {
     const res = await client.messages.create({

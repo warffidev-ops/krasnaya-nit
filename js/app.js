@@ -11,7 +11,9 @@ import { renderBoard } from './board.js';
 import { renderScene, renderTimeline, renderMap, renderTape, renderSafe } from './mech.js';
 import { renderCCTV, renderLab, renderPhone } from './mech2.js';
 import * as AI from './ai.js';
-import { blank, loadLocal, markDirty, initDB } from './store.js';
+import { blank, loadLocal, saveLocal, markDirty, initDB, initCloud, disconnect, flushNow, dbOn } from './store.js';
+import * as Auth from './auth.js';
+import { openAccount } from './account.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -118,6 +120,7 @@ function renderMenu() {
     <div class="top-r">
       <button class="tb" data-a="snd" aria-pressed="${S.settings.sfx}">Звук: ${S.settings.sfx ? 'вкл' : 'выкл'}</button>
       <button class="tb" data-a="rain" aria-pressed="${S.settings.rain}">Дождь</button>
+      ${Auth.available() ? `<button class="tb acc-btn" data-a="account">${Auth.user() ? `<span class="acc-dot" aria-hidden="true"></span>${esc(shortMail(Auth.user().email))}` : 'Войти'}</button>` : ''}
       <claude-share></claude-share>
     </div></div></header>
   <section class="hero band"><div class="wrap hero-in">
@@ -128,7 +131,7 @@ function renderMenu() {
         <button class="btn big red" data-a="start">${resume ? 'Продолжить расследование' : 'Начать расследование'}</button>
         <button class="btn big ghost" data-a="gen">Случайное дело</button>
       </div>
-      <p class="muted small">${resume ? `Открыто: «${esc(resume.title)}». ` : ''}${aiState === 'on' ? 'ИИ-допросы включены.' : aiState === 'wait' ? 'Подключаем ИИ…' : 'ИИ недоступен — работают сценарные допросы.'}</p>
+      <p class="muted small">${resume ? `Открыто: «${esc(resume.title)}». ` : ''}${aiState === 'on' ? 'ИИ-допросы включены.' : aiState === 'wait' ? 'Подключаем ИИ…' : aiState === 'guest' ? '<button class="lnk" data-a="account">Войдите</button>, чтобы включить ИИ-допросы и хранить прогресс в аккаунте.' : 'ИИ недоступен — работают сценарные допросы.'}</p>
     </div>
     <div class="hero-art">${POSTER}</div>
   </div></section>
@@ -180,7 +183,7 @@ function renderMenu() {
         : '<p class="muted">Закрытых дел пока нет. Первое ждёт на столе.</p>'}
     </div>
   </div></section>
-  <footer class="band foot"><div class="wrap"><p class="muted small">Прогресс сохраняется автоматически${S._db ? ' в вашей личной базе и в браузере' : ' в браузере'}. Разгадка каждого дела задана заранее; ИИ только озвучивает персонажей и подсказывает.</p></div></footer>`;
+  <footer class="band foot"><div class="wrap"><p class="muted small">Прогресс сохраняется автоматически${S._db ? (Auth.user() ? ' в аккаунте и на этом устройстве' : ' в вашей личной базе и в браузере') : Auth.user() ? ' на этом устройстве; с аккаунтом синхронизируется, когда есть связь' : ' в браузере'}. Разгадка каждого дела задана заранее; ИИ только озвучивает персонажей и подсказывает.</p></div></footer>`;
   $('#detName').addEventListener('input', e => { S.profile.name = e.target.value.slice(0, 30) || 'Детектив'; save('profile'); });
 }
 
@@ -414,7 +417,10 @@ function tabSuspects(el) {
 }
 
 const aiNote = () => aiState === 'on' ? 'Свободный вопрос — одно действие. ИИ играет роль, но разгадку не меняет: правда задана в деле.'
-  : aiState === 'wait' ? 'ИИ-допрос подключается…' : 'ИИ недоступен в этом окне: свободный вопрос сопоставляется с ближайшим вопросом из сценария.';
+  : aiState === 'wait' ? 'ИИ-допрос подключается…'
+  : aiState === 'guest' ? 'Свободный вопрос сопоставляется с ближайшим вопросом из сценария. <button class="lnk" data-a="account">Войдите</button>, чтобы допрашивать с ИИ.'
+  : 'ИИ недоступен в этом окне: свободный вопрос сопоставляется с ближайшим вопросом из сценария.';
+const shortMail = m => { const n = String(m || '').split('@')[0]; return n.length > 14 ? n.slice(0, 13) + '…' : n || 'Аккаунт'; };
 
 function chatHTML(e) {
   return `<div class="msg q${e.press ? ' press' : ''}">${esc(e.q)}</div>
@@ -476,7 +482,10 @@ async function freeAsk(sid, text) {
       return;
     } catch (err) {
       if (err?.code === 'not_granted') { aiState = 'off'; }
-      toast(err?.code === 'rate_limited' ? 'ИИ перегружен — отвечаю по сценарию' : 'ИИ не ответил — отвечаю по сценарию');
+      if (err?.code === 'login_required' && Auth.user()) Auth.logout(); // сервер не принял вход — сессия больше не действует
+      toast(err?.code === 'rate_limited' ? 'ИИ перегружен — отвечаю по сценарию'
+        : err?.code === 'daily_limit' ? 'Лимит ИИ на сегодня исчерпан — отвечаю по сценарию'
+        : err?.code === 'login_required' ? 'Сессия истекла — войдите снова, чтобы допрашивать с ИИ' : 'ИИ не ответил — отвечаю по сценарию');
     }
   }
   // Запасной путь: ближайший вопрос из сценария
@@ -655,6 +664,7 @@ document.addEventListener('click', async e => {
     case 'dlg-close': closeDlg(); break;
     case 'dlg-item': closeDlg(); openItem(v); break;
     case 'ada': openAda(); break;
+    case 'account': openAccount({ openDlg, closeDlg, toast, logout: logoutAll, daily: 150 }); break;
     case 'hint': getHint(); break;
     case 'accuse-go': accuse(); break;
     case 'reveal': cs_().reveal = true; save(); renderTab(); break;
@@ -699,13 +709,45 @@ function start(d) {
   addEventListener('pointerdown', () => { if (S.settings.rain) sfx.setRain(true); }, { once: true });
   startAI();
   // Вне Claude ИИ идёт через сеть: если её не было при запуске, пробуем ещё раз позже и когда она появится
-  addEventListener('online', () => { if (aiState === 'off') startAI(9); });
-  initDB(S, () => render()).then(on => { S._db = on; if (S.ui.scr === 'menu') renderMenu(); });
+  addEventListener('online', () => { if (aiState === 'off') startAI(9); if (Auth.user() && !dbOn()) linkCloud(); });
+  if (Auth.available()) {
+    // Сайт и APK: аккаунт игры. Возврат от Google приходит в адресе страницы.
+    Auth.onChange(onAuth);
+    Auth.finishRedirect().then(r => { if (r?.error) toast(r.error); else if (r?.ok) toast('Вы вошли через Google'); });
+    if (Auth.user()) linkCloud();
+  } else initDB(S, () => render()).then(on => { S._db = on; if (S.ui.scr === 'menu') renderMenu(); });
+}
+
+/* ─────────────── аккаунт ─────────────── */
+let linking = null;
+function linkCloud() {
+  if (!Auth.user() || dbOn()) return linking;
+  return linking ??= initCloud(S, Auth.token, () => render())
+    .then(on => { S._db = on; if (S.ui.scr === 'menu') renderMenu(); })
+    .finally(() => { linking = null; });
+}
+function onAuth(u) {
+  if (u) linkCloud(); else { disconnect(); S._db = false; }
+  if (aiState === 'on' || aiState === 'guest') aiState = AI.aiOn() ? 'on' : 'guest';
+  refreshAI();
+}
+/** Выход: дописать прогресс в аккаунт, затем начать на этом устройстве с чистого листа. */
+async function logoutAll(force) {
+  if (!force) {
+    if (!dbOn()) await linkCloud();
+    if (!dbOn() || !(await flushNow(S))) throw new Error('Нет связи с аккаунтом: последний прогресс может не сохраниться. Проверьте интернет или выйдите всё равно.');
+  }
+  disconnect();
+  const keep = S.settings;
+  S = Object.assign(blank(), { settings: keep });
+  saveLocal(S);
+  await Auth.logout();
+  render();
 }
 
 function startAI(n = 0) {
   AI.initAI().then(on => {
-    const st = on ? 'on' : 'off';
+    const st = on ? (AI.aiOn() ? 'on' : 'guest') : 'off';
     if (st !== aiState) { aiState = st; refreshAI(); }
     const wait = [5e3, 15e3, 45e3, 120e3][n];
     if (!on && !window.claude && wait) setTimeout(() => { if (aiState === 'off') startAI(n + 1); }, wait);
@@ -713,7 +755,7 @@ function startAI(n = 0) {
 }
 
 function refreshAI() {
-  const n = $('#aiNote'); if (n) n.textContent = aiNote();
+  const n = $('#aiNote'); if (n) n.innerHTML = aiNote();
   const inp = $('#freeInput'); if (inp) inp.placeholder = aiState === 'on' ? 'Свой вопрос — ответит ИИ в роли подозреваемого' : 'Свой вопрос';
   if (S.ui.scr === 'menu') renderMenu();
 }
