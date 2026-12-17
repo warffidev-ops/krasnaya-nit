@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Красная нить</title>
+<meta name="claude:search" content="«Красная нить» — нуарная детективная игра: шесть дел из базы и генератор случайных преступлений. Игрок осматривает место преступления, листает записи камер наблюдения, сравнивает отпечатки пальцев в лаборатории, взламывает телефон жертвы, изучает документы и плёночные фото улик, допрашивает подозреваемых (свободные вопросы озвучивает ИИ), сопоставляет улики, ловит на противоречиях, строит версии на пробковой доске с красными нитями и выдвигает финальное обвинение. Есть профиль детектива, звания, статистика и история расследований. Похоже на детективные квесты и игры-расследования.">
+<meta name="theme-color" content="#0c0b0b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Красная нить">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@700&family=Special+Elite&family=Inter:wght@400;600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app"><div class="band"><div class="wrap"><p class="brand">КРАСНАЯ <b>НИТЬ</b></p><p class="muted">Открываем архив дел…</p></div></div></div>
+<nav id="bnav" class="bnav" role="tablist" aria-label="Разделы дела" hidden></nav>
+<div id="doc" class="ovl" hidden><div class="doc-card" role="dialog" aria-modal="true" aria-label="Улика" tabindex="-1"></div></div>
+<div id="dlg" class="ovl" hidden><div class="dlg-card" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<div id="toast" aria-live="polite"></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
