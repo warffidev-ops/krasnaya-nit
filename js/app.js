@@ -697,8 +697,19 @@ function start(d) {
   render();
   // Звук и дождь требуют жеста пользователя
   addEventListener('pointerdown', () => { if (S.settings.rain) sfx.setRain(true); }, { once: true });
-  AI.initAI().then(on => { aiState = on ? 'on' : 'off'; refreshAI(); });
+  startAI();
+  // Вне Claude ИИ идёт через сеть: если её не было при запуске, пробуем ещё раз позже и когда она появится
+  addEventListener('online', () => { if (aiState === 'off') startAI(9); });
   initDB(S, () => render()).then(on => { S._db = on; if (S.ui.scr === 'menu') renderMenu(); });
+}
+
+function startAI(n = 0) {
+  AI.initAI().then(on => {
+    const st = on ? 'on' : 'off';
+    if (st !== aiState) { aiState = st; refreshAI(); }
+    const wait = [5e3, 15e3, 45e3, 120e3][n];
+    if (!on && !window.claude && wait) setTimeout(() => { if (aiState === 'off') startAI(n + 1); }, wait);
+  });
 }
 
 function refreshAI() {
