@@ -14,6 +14,7 @@ import * as AI from './ai.js';
 import { blank, loadLocal, saveLocal, markDirty, initDB, initCloud, disconnect, flushNow, dbOn } from './store.js';
 import * as Auth from './auth.js';
 import { openAccount } from './account.js';
+import { openAvatar, validAvatar } from './avatar.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -120,7 +121,7 @@ function renderMenu() {
     <div class="top-r">
       <button class="tb" data-a="snd" aria-pressed="${S.settings.sfx}">Звук: ${S.settings.sfx ? 'вкл' : 'выкл'}</button>
       <button class="tb" data-a="rain" aria-pressed="${S.settings.rain}">Дождь</button>
-      ${Auth.available() ? `<button class="tb acc-btn" data-a="account">${Auth.user() ? `<span class="acc-dot" aria-hidden="true"></span>${esc(shortMail(Auth.user().email))}` : 'Войти'}</button>` : ''}
+      ${Auth.available() ? `<button class="tb acc-btn" data-a="account">${Auth.user() ? `${validAvatar(S.profile.avatar) ? `<img class="acc-av" src="${S.profile.avatar}" alt="">` : '<span class="acc-dot" aria-hidden="true"></span>'}${esc(shortMail(Auth.user().email))}` : 'Войти'}</button>` : ''}
       <claude-share></claude-share>
     </div></div></header>
   <section class="hero band"><div class="wrap hero-in">
@@ -157,7 +158,7 @@ function renderMenu() {
     <div class="profile">
       <h2>Профиль детектива</h2>
       <div class="badge-card">
-        <div class="avatar">${face({ skin: '#d9b9a0', hair: '#151515', st: 'cap', cap: '#1a1a1a', suit: '#2b2522' }, 'me')}</div>
+        <button class="avatar" data-a="avatar" aria-label="Сменить фото детектива">${myFace()}<span class="av-edit" aria-hidden="true">Сменить фото</span></button>
         <div>
           <label class="small muted" for="detName">Имя</label>
           <input id="detName" value="${esc(S.profile.name)}" maxlength="30">
@@ -420,6 +421,10 @@ const aiNote = () => aiState === 'on' ? 'Свободный вопрос — о�
   : aiState === 'wait' ? 'ИИ-допрос подключается…'
   : aiState === 'guest' ? 'Свободный вопрос сопоставляется с ближайшим вопросом из сценария. <button class="lnk" data-a="account">Войдите</button>, чтобы допрашивать с ИИ.'
   : 'ИИ недоступен в этом окне: свободный вопрос сопоставляется с ближайшим вопросом из сценария.';
+/** Фото детектива: своё, если загружено, иначе нарисованный портрет. */
+const myFace = () => validAvatar(S.profile.avatar)
+  ? `<img class="face me-photo" src="${S.profile.avatar}" width="300" height="330" alt="Ваше фото">`
+  : face({ skin: '#d9b9a0', hair: '#151515', st: 'cap', cap: '#1a1a1a', suit: '#2b2522' }, 'me');
 const shortMail = m => { const n = String(m || '').split('@')[0]; return n.length > 14 ? n.slice(0, 13) + '…' : n || 'Аккаунт'; };
 
 function chatHTML(e) {
@@ -664,6 +669,8 @@ document.addEventListener('click', async e => {
     case 'dlg-close': closeDlg(); break;
     case 'dlg-item': closeDlg(); openItem(v); break;
     case 'ada': openAda(); break;
+    case 'avatar': openAvatar({ openDlg, closeDlg, toast, current: S.profile.avatar,
+      save: url => { if (url) S.profile.avatar = url; else delete S.profile.avatar; save('profile'); renderMenu(); } }); break;
     case 'account': openAccount({ openDlg, closeDlg, toast, logout: logoutAll, daily: 150 }); break;
     case 'hint': getHint(); break;
     case 'accuse-go': accuse(); break;
