@@ -1,16 +1,48 @@
-// ИИ-слой. Работает через возможность страницы «sample» (запрос к Claude).
+// ИИ-слой. Внутри Claude работает через возможность страницы «sample»,
+// на сайте и в APK — через посредника в Supabase (там хранится ключ API, модель Claude Haiku 5.5).
 // Главное правило: ИИ получает разгадку только как скрытый контекст и никогда её не меняет.
 // Записываемые в дело показания ИИ может выбрать лишь из заранее заданного списка.
 
 import { sus, item, MOODS } from './engine.js';
 
-let sample = null;
+const PROXY = 'https://dfoxcjcoacuvgymbhfhw.supabase.co/functions/v1/krasnaya-nit-ai';
+
+let sample = null;   // Claude внутри артефакта
+let proxy = false;   // посредник отвечает и настроен
+
+async function viaProxy(task, prompt) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 60000);
+  try {
+    const r = await fetch(PROXY, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task, prompt }), signal: ctl.signal });
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 429) throw Object.assign(new Error('rate_limited'), { code: 'rate_limited' });
+    if (!r.ok) throw Object.assign(new Error(body.error || 'proxy ' + r.status), { code: body.error });
+    return body;
+  } finally { clearTimeout(t); }
+}
+
+/** Один запрос к ИИ: task — тип задания (сервер сам выбирает формат ответа), json — ждём объект. */
+async function ask(task, prompt, json) {
+  if (sample) return json ? sample.json(prompt, { modelTier: task === 'hint' || task === 'review' ? 'quick' : 'default' })
+    : sample(prompt, { modelTier: 'quick' });
+  if (!proxy) throw Object.assign(new Error('off'), { code: 'not_granted' });
+  const r = await viaProxy(task, prompt);
+  return json ? r.data : { text: r.text };
+}
 
 export async function initAI() {
   try { sample = window.claude?.use ? await window.claude.use('sample') : null; } catch { sample = null; }
-  return !!sample;
+  if (sample) return true;
+  if (window.claude || /claude/.test(location.hostname)) return false;
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(PROXY, { signal: ctl.signal });
+    clearTimeout(t);
+    proxy = r.ok && !!(await r.json()).ok;
+  } catch { proxy = false; }
+  return proxy;
 }
-export const aiOn = () => !!sample;
+export const aiOn = () => !!sample || proxy;
 
 const brief = C => `Дело «${C.title}». ${C.place}, ${C.when}. Жертва: ${C.victim.name}, ${C.victim.age} лет. ${C.intro.join(' ')}`;
 
@@ -69,7 +101,7 @@ ${hist || '(начало допроса)'}
 Вопрос детектива: «${question}»
 
 Ответь строго JSON: {"reply": "реплика", "mood": "calm|nervous|angry|evasive", "statements": ["id"]}`;
-  const r = await sample.json(prompt, { modelTier: 'default' });
+  const r = await ask('interrogate', prompt, true);
   const ok = new Set(allowed.map(a => a[0]));
   return {
     reply: String(r?.reply || '…').slice(0, 900),
@@ -93,7 +125,7 @@ ${foundLinks(C, cs)}
 Ориентир от автора дела: «${scripted}»
 
 Дай одну подсказку в 2–3 предложениях на «ты», в тоне нуарного напарника. Указывай, что сопоставить, кого и о чём спросить, куда посмотреть. Не называй виновного и не упоминай улики, которых игрок ещё не нашёл, по названию. Только текст подсказки.`;
-  const r = await sample(prompt, { modelTier: 'quick' });
+  const r = await ask('hint', prompt, false);
   return String(r?.text || '').trim().slice(0, 700);
 }
 
@@ -117,7 +149,7 @@ ${v.text || '(текст пуст)'}
 
 Правила: оценивай только по материалам, которые игрок уже нашёл. Если версия указывает на невиновного — назови найденные факты, которые ей противоречат, или скажи, что не проверено, но НЕ называй настоящего виновного. Если версия верная — не подтверждай прямо; скажи, хватает ли доказательств, мотива и способа. Не упоминай ненайденные улики по названию.
 Ответь строго JSON: {"verdict": "сильная|спорная|слабая", "strengths": ["..."], "gaps": ["..."], "next": ["..."]} — по 1–3 коротких пункта.`;
-  const r = await sample.json(prompt, { modelTier: 'default' });
+  const r = await ask('analyze', prompt, true);
   const arr = a => (Array.isArray(a) ? a : []).map(x => String(x).slice(0, 300)).slice(0, 3);
   return { verdict: ['сильная', 'спорная', 'слабая'].includes(r?.verdict) ? r.verdict : 'спорная', strengths: arr(r?.strengths), gaps: arr(r?.gaps), next: arr(r?.next), ai: true };
 }
@@ -127,6 +159,6 @@ export async function review(C, cs, acc, res) {
 Обвинён: ${sus(C, acc.s).name}. Обвинение ${res.ok ? 'верное' : 'ошибочное'}. Мотив ${res.motive ? 'верный' : 'неверный'}, способ ${res.method ? 'верный' : 'неверный'}, ключевых доказательств выбрано верно: ${res.good} из 3.
 Объяснение детектива: «${acc.text || '—'}»
 ${res.ok ? `Как было на самом деле: ${C.sol.story}\nОцени, насколько объяснение детектива совпадает с правдой и что он упустил.` : 'Не называй настоящего виновного и не пересказывай правду. Скажи, где логика детектива дала трещину, в общих словах.'}`;
-  const r = await sample(prompt, { modelTier: 'quick' });
+  const r = await ask('review', prompt, false);
   return String(r?.text || '').trim().slice(0, 900);
 }
