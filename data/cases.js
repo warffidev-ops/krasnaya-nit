@@ -5,6 +5,7 @@
 
 import { MORE } from './cases2.js';
 import { MORE2 } from './cases3.js';
+import { MORE3 } from './cases4.js';
 
 export const CASES = [
 /* ───────────────────────────── ДЕЛО №001 ───────────────────────────── */
@@ -714,4 +715,4 @@ export const CASES = [
 ];
 
 // Дела №004–006 (видеонаблюдение, дактилоскопия, телефон жертвы).
-CASES.push(...MORE, ...MORE2);
+CASES.push(...MORE, ...MORE2, ...MORE3);
