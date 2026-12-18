@@ -115,7 +115,6 @@ function caseStatus(C) {
 /* ─────────────── главное меню ─────────────── */
 /** Разделы главного меню: каждый открывается отдельным экраном. */
 const SECTIONS = { cases: 'Выбрать дело', profile: 'Профиль', awards: 'Достижения', stats: 'Статистика', history: 'История' };
-const allCases = () => [...CASES, ...S.gen.map(sd => getCase('R' + sd)).filter(Boolean)];
 
 /* ─────────────── сложность: от одной до пяти звёзд ─────────────── */
 const MAX_STARS = 5;
@@ -124,13 +123,16 @@ const starsOf = C => Math.min(MAX_STARS, Math.max(1, C?.stars || 3));
 /** Звёзды сложности (SVG, чтобы одинаково выглядели на любом шрифте): закрашенные — красные, пустые — тусклые. */
 const STAR = '<path d="M12 2.2l2.9 6.2 6.8.8-5 4.7 1.3 6.8L12 17.3l-6 3.4 1.3-6.8-5-4.7 6.8-.8z"/>';
 const starsHTML = n => `<span class="dstars" role="img" aria-label="Сложность ${n} из ${MAX_STARS}">${Array.from({ length: MAX_STARS }, (_, i) => `<svg viewBox="0 0 24 24" aria-hidden="true"${i < n ? ' class="on"' : ''}>${STAR}</svg>`).join('')}</span>`;
-/** Раскрыто ли хоть одно дело такой сложности (по истории — она не сбрасывается, если дело начать заново). */
-const solvedAt = n => S.history.some(x => x.ok && starsOf(getCase(x.id)) === n)
-  || allCases().some(c => starsOf(c) === n && S.cases[c.id]?.status === 'solved');
-/** Дело максимальной сложности закрыто, пока не раскрыто дело предыдущей. Уже начатое не закрываем. */
-const isLocked = C => !!C && starsOf(C) === MAX_STARS && !S.cases[C.id] && !solvedAt(MAX_STARS - 1);
-const lockText = () => `Откроется, когда вы раскроете любое дело сложности ${'★'.repeat(MAX_STARS - 1)}.`;
-const lockHTML = () => `Откроется, когда вы раскроете любое дело сложности ${starsHTML(MAX_STARS - 1)}`;
+/** Раскрыто ли хоть одно дело из архива такой сложности (по истории — она не сбрасывается, если дело начать заново).
+ *  Случайные дела генератора в лестницу сложности не входят: их не закрываем и не засчитываем. */
+const solvedAt = n => S.history.some(x => x.ok && !String(x.id).startsWith('R') && starsOf(getCase(x.id)) === n)
+  || CASES.some(c => starsOf(c) === n && S.cases[c.id]?.status === 'solved');
+/** Уровень закрыт, пока не раскрыто дело предыдущего. Первый уровень открыт всегда. */
+const levelLocked = n => n > 1 && !solvedAt(n - 1);
+/** Дело закрыто вместе со своим уровнем. Уже начатое не закрываем. */
+const isLocked = C => !!C && !C.gen && !S.cases[C.id] && levelLocked(starsOf(C));
+const lockText = n => `Откроется, когда вы раскроете любое дело сложности ${'★'.repeat(n - 1)}.`;
+const lockHTML = n => `Откроется, когда вы раскроете любое дело сложности ${starsHTML(n - 1)}`;
 
 /** Дело, которое можно продолжить: последнее открытое, иначе любое начатое, свежее первым. */
 function resumeCase() {
@@ -216,12 +218,12 @@ function secCases() {
   const row = C => `<li><button class="lc${isLocked(C) ? ' locked' : ''}" data-a="case-info" data-v="${C.id}">
       <span class="lc-n">№${esc(numOf(C))}</span><span class="lc-t">${esc(C.title)}</span>${mark(C)}</button></li>`;
   return `<div class="lvl-grid">${[1, 2, 3, 4, 5].map(n => {
-      const list = base.filter(C => starsOf(C) === n), locked = n === MAX_STARS && !solvedAt(MAX_STARS - 1);
+      const list = base.filter(C => starsOf(C) === n), locked = levelLocked(n);
       return `<section class="lvl-col${locked ? ' locked' : ''}" aria-label="Сложность ${n} из ${MAX_STARS}: ${DIFF_NAMES[n]}">
         <h2 class="lvl-h">${starsHTML(n)}<span>${DIFF_NAMES[n]}</span></h2>
         <ol class="lvl-list">${list.map(row).join('')}${Array.from({ length: Math.max(0, PER_LEVEL - list.length) }, () =>
           '<li class="lc-soon" aria-label="Дело готовится">Дело готовится…</li>').join('')}</ol>
-        ${locked ? `<p class="lvl-note">${icon('lock')}<span>${lockHTML()}</span></p>` : ''}
+        ${locked ? `<p class="lvl-note">${icon('lock')}<span>${lockHTML(n)}</span></p>` : ''}
       </section>`; }).join('')}</div>
     <section class="gen-block">
       <div class="sec-tools">
@@ -242,7 +244,7 @@ function caseInfo(C) {
     <p class="ci-tag">${esc(C.tagline)}</p>
     <p class="small muted">${esc(C.place)}</p>
     <div class="chips">${C.mechName ? `<span class="chip">${esc(C.mechName)}</span>` : '<span class="chip">Генератор</span>'}<span class="chip">${C.suspects.length} подозреваемых</span><span class="chip">${C.items.length} ${ulik(C.items.length)}</span></div>
-    ${locked ? `<p class="ci-lock">${icon('lock')}<span>${lockHTML()}</span></p>`
+    ${locked ? `<p class="ci-lock">${icon('lock')}<span>${lockHTML(starsOf(C))}</span></p>`
       : `<p class="st ${s.c}">${s.t}</p>
     <div class="row"><button class="btn red" data-a="open" data-v="${C.id}">${started ? 'Продолжить' : s.c === 'ok' || s.c === 'bad' ? 'Открыть снова' : 'Открыть дело'}</button>${C.gen ? `<button class="btn ghost sm" data-a="del-gen" data-v="${C.seed}" aria-label="Убрать дело из списка">Убрать</button>` : ''}</div>`}
   </div>`, 'ci-dlg');
@@ -757,7 +759,7 @@ document.addEventListener('click', async e => {
     case 'rain': S.settings.rain = !S.settings.rain; sfx.setRain(S.settings.rain); save('profile'); render(); break;
     case 'gen': newGen(); break;
     case 'case-info': { const C = getCase(v); if (C) caseInfo(C); break; }
-    case 'open': closeDlg(); if (isLocked(getCase(v))) { toast(lockText()); break; }
+    case 'open': closeDlg(); { const L = getCase(v); if (isLocked(L)) { toast(lockText(starsOf(L))); break; } }
       go('case', { id: v, tab: S.cases[v] ? (S.ui.id === v ? S.ui.tab : 'brief') : 'brief' }); break;
     case 'del-gen': closeDlg(); S.gen = S.gen.filter(x => x !== +v); delete S.cases['R' + v]; save('profile'); renderMenu(); break;
     case 'menu': closeDlg(); cmp = null; go('menu', { sec: SECTIONS[v] ? v : null }); break;
