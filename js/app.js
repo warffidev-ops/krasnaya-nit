@@ -129,7 +129,7 @@ function renderMenu() {
   const sec = SECTIONS[S.ui.sec] ? S.ui.sec : null;
   document.body.classList.toggle('in-sec', !!sec);
   $('#app').innerHTML = topBar() + (sec ? secScreen(sec) : homeScreen()) + `
-  <footer class="band foot"><div class="wrap"><p class="muted small">Прогресс сохраняется автоматически${S._db ? (Auth.user() ? ' в аккаунте и на этом устройстве' : ' в вашей личной базе и в браузере') : Auth.user() ? ' на этом устройстве; с аккаунтом синхронизируется, когда есть связь' : ' в браузере'}. Разгадка каждого дела задана заранее; ИИ только озвучивает персонажей и подсказывает.</p></div></footer>`;
+  <footer class="band foot"><div class="wrap"><p class="muted small">Прогресс сохраняется автоматически${S._db ? (Auth.user() ? ' в аккаунте и на этом устройстве' : ' в вашей личной базе и в браузере') : Auth.user() ? ' на этом устройстве; с аккаунтом синхронизируется, когда есть связь' : ' в браузере'}.</p></div></footer>`;
   $('#detName')?.addEventListener('input', e => { S.profile.name = e.target.value.slice(0, 30) || 'Детектив'; save('profile'); });
 }
 
@@ -168,7 +168,7 @@ function homeScreen() {
           <span class="mm-go" aria-hidden="true">→</span>
         </button></li>`).join('')}
       </ol></nav>
-      <p class="muted small">${aiState === 'on' ? 'ИИ-допросы включены.' : aiState === 'wait' ? 'Подключаем ИИ…' : aiState === 'guest' ? '<button class="lnk" data-a="account">Войдите</button>, чтобы включить ИИ-допросы и хранить прогресс в аккаунте.' : 'ИИ недоступен — работают сценарные допросы.'}</p>
+      ${aiState === 'guest' ? '<p class="muted small"><button class="lnk" data-a="account">Войдите</button>, чтобы включить ИИ-допросы и хранить прогресс в аккаунте.</p>' : ''}
     </div>
     <div class="hero-art">${POSTER}</div>
   </div></section>
