@@ -124,6 +124,8 @@ textarea { resize: vertical; }
 .vol::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #f3ece4; box-shadow: 0 1px 5px #000b; }
 .vol:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; border-radius: 4px; }
 @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
+.set-diag { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 16px; max-width: 540px; }
+.set-diag p { margin: 0; flex: 1 1 220px; }
 .pf-sum { list-style: none; padding: 0; margin: 8px 0 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pf-sum li { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 14px; color: var(--mut); }
 .pf-sum b { display: block; font: 28px/1.1 var(--f-title); color: var(--ink); }

@@ -1,7 +1,7 @@
 // Офлайн для версии на телефоне: вся игра кладётся в кэш при установке.
 // Свои файлы сначала берутся из сети (чтобы обновления приходили сразу), без сети — из кэша.
 // Шрифты Google кэшируются при первом открытии.
-const V = 'krasnaya-nit-v20';
+const V = 'krasnaya-nit-v21';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'css/style.css',
   'data/cases.js', 'data/cases2.js', 'data/cases3.js', 'data/cases4.js', 'data/cases5.js',
   'js/app.js', 'js/ai.js', 'js/art.js', 'js/board.js', 'js/engine.js', 'js/gen.js', 'js/mech.js', 'js/mech2.js',
