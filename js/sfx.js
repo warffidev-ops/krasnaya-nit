@@ -79,3 +79,81 @@ export function setRain(v) {
     }
   } catch { rainNode = null; }
 }
+
+/* ─────────────── музыка ─────────────── */
+// Трек декодируется целиком и крутится по кругу без шва (AudioBufferSourceNode.loop).
+// Тишину по краям и паддинг mp3-кодека срезают точки петли — между концом и началом нет паузы.
+const MUSIC_URL = 'audio/music.mp3';
+const mus = { want: false, vol: 0.6, buf: null, loop: null, src: null, gain: null, state: 'idle', job: null };
+/** Ползунок 0…1 → усиление: квадрат, чтобы громкость менялась на слух равномерно; трек громкий, потолок 0.9. */
+const level = v => Math.pow(Math.min(1, Math.max(0, v)), 2) * 0.9;
+
+function musicNotify(state) { mus.state = state; dispatchEvent(new CustomEvent('musicstate', { detail: state })); }
+
+/** Звучащая часть трека: от первого до последнего отсчёта громче −60 дБ (плюс 0,12 с на затухание). */
+function edges(b) {
+  const th = 0.001, n = b.length, ch = Array.from({ length: b.numberOfChannels }, (_, i) => b.getChannelData(i));
+  const loud = i => ch.some(d => Math.abs(d[i]) > th);
+  let s = 0; while (s < n && !loud(s)) s++;
+  let e = n - 1; while (e > s && !loud(e)) e--;
+  if (e - s < b.sampleRate) return [0, b.duration]; // почти тишина — ничего не режем
+  return [s / b.sampleRate, Math.min(n, e + Math.round(b.sampleRate * 0.12)) / b.sampleRate];
+}
+
+function musicLoad() {
+  if (mus.buf) return Promise.resolve(mus.buf);
+  mus.job ||= (async () => {
+    musicNotify('loading');
+    const c = ac(); if (!c) throw new Error('нет Web Audio');
+    const r = await fetch(MUSIC_URL); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.arrayBuffer();
+    // колбэки — для старого Safari; промис новых браузеров гасим, чтобы не было «Uncaught (in promise)»
+    const b = await new Promise((ok, bad) => { c.decodeAudioData(data, ok, bad)?.catch?.(() => {}); });
+    mus.buf = b; mus.loop = edges(b); musicNotify('ok');
+    return b;
+  })().catch(e => { musicNotify('error'); throw e; }).finally(() => { mus.job = null; });
+  return mus.job;
+}
+
+function musicStart() {
+  const c = ac(); if (!c || !mus.buf || mus.src) return;
+  const [a, z] = mus.loop, g = c.createGain(), s = c.createBufferSource();
+  g.gain.value = 0.0001;
+  s.buffer = mus.buf; s.loop = true; s.loopStart = a; s.loopEnd = z;
+  s.connect(g); g.connect(c.destination); s.start(0, a);
+  g.gain.setTargetAtTime(level(mus.vol), c.currentTime, 0.6); // мягко появляется за ~2 с
+  mus.src = s; mus.gain = g;
+}
+
+function musicStop() {
+  if (!mus.src) return;
+  const { src, gain } = mus, t = ctx.currentTime; mus.src = mus.gain = null;
+  try { gain.gain.setTargetAtTime(0.0001, t, 0.15); src.stop(t + 0.8); } catch { /* уже остановлен */ }
+}
+
+/** Включить или выключить музыку; громкость 0…1. Звать можно сколько угодно раз — лишнего не делает. */
+export function setMusic(want, vol) {
+  if (vol != null) setMusicVolume(vol);
+  mus.want = !!want;
+  if (!want) { musicStop(); return; }
+  if (mus.src) return;
+  musicLoad().then(() => { if (mus.want) musicStart(); }).catch(() => { /* статус «error» уже разослан */ });
+}
+
+export function setMusicVolume(v) {
+  mus.vol = v;
+  if (mus.gain && ctx) mus.gain.gain.setTargetAtTime(level(v), ctx.currentTime, 0.05);
+}
+
+/** 'idle' | 'loading' | 'ok' | 'error' */
+export const musicState = () => mus.state;
+/** Для проверки: играет ли, состояние звука в браузере и точки петли в секундах. */
+export const musicInfo = () => ({ state: mus.state, playing: !!mus.src, ctx: ctx?.state, loop: mus.loop, len: mus.buf?.duration });
+
+/** Первое касание или клавиша: браузеры дают включить звук только после жеста пользователя. */
+export function unlock() { ac(); }
+
+// Свернули игру — звук на паузе (и музыка, и дождь), вернулись — продолжается с того же места.
+document.addEventListener('visibilitychange', () => {
+  if (ctx) (document.hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
+});
