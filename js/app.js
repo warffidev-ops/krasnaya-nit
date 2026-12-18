@@ -202,32 +202,50 @@ function secScreen(sec) {
   <section class="band sec-body"><div class="wrap">${{ cases: secCases, profile: secProfile, awards: secAwards, stats: secStats, history: secHistory }[sec]()}</div></section>`;
 }
 
+const PER_LEVEL = 3;
+
+/** «Выбрать дело»: пять колонок сложности, в каждой — только названия дел. Описание — по нажатию. */
 function secCases() {
-  const all = allCases();
-  return `<div class="sec-tools">
-      <button class="btn red" data-a="gen">Случайное дело</button>
-      <p class="muted small">Генератор соберёт новое дело: свои подозреваемые, улики и заранее заданная разгадка.</p>
-    </div>
-    ${[1, 2, 3, 4, 5].map(n => { const list = all.filter(C => starsOf(C) === n); if (!list.length) return '';
-      const locked = n === MAX_STARS && !solvedAt(MAX_STARS - 1);
-      return `<section class="lvl${locked ? ' locked' : ''}" aria-label="Сложность ${n} из ${MAX_STARS}">
+  const base = CASES, gen = S.gen.map(sd => getCase('R' + sd)).filter(Boolean);
+  const mark = C => { const cs = S.cases[C.id];
+    if (isLocked(C)) return `<span class="lc-m lk" aria-label="закрыто">${icon('lock')}</span>`;
+    if (cs?.status === 'solved') return '<span class="lc-m ok" aria-label="раскрыто">✓</span>';
+    if (cs?.status === 'failed') return '<span class="lc-m bad" aria-label="провалено">✕</span>';
+    if (cs) return '<span class="lc-m mid" aria-label="в работе">●</span>';
+    return ''; };
+  const row = C => `<li><button class="lc${isLocked(C) ? ' locked' : ''}" data-a="case-info" data-v="${C.id}">
+      <span class="lc-n">№${esc(numOf(C))}</span><span class="lc-t">${esc(C.title)}</span>${mark(C)}</button></li>`;
+  return `<div class="lvl-grid">${[1, 2, 3, 4, 5].map(n => {
+      const list = base.filter(C => starsOf(C) === n), locked = n === MAX_STARS && !solvedAt(MAX_STARS - 1);
+      return `<section class="lvl-col${locked ? ' locked' : ''}" aria-label="Сложность ${n} из ${MAX_STARS}: ${DIFF_NAMES[n]}">
         <h2 class="lvl-h">${starsHTML(n)}<span>${DIFF_NAMES[n]}</span></h2>
+        <ol class="lvl-list">${list.map(row).join('')}${Array.from({ length: Math.max(0, PER_LEVEL - list.length) }, () =>
+          '<li class="lc-soon" aria-label="Дело готовится">Дело готовится…</li>').join('')}</ol>
         ${locked ? `<p class="lvl-note">${icon('lock')}<span>${lockHTML()}</span></p>` : ''}
-        <div class="cases">${list.map(caseCard).join('')}</div>
-      </section>`; }).join('')}`;
+      </section>`; }).join('')}</div>
+    <section class="gen-block">
+      <div class="sec-tools">
+        <button class="btn red" data-a="gen">Случайное дело</button>
+        <p class="muted small">Генератор соберёт новое дело: свои подозреваемые, улики и заранее заданная разгадка.</p>
+      </div>
+      ${gen.length ? `<ol class="lvl-list gen-list">${gen.map(row).join('')}</ol>` : ''}
+    </section>`;
 }
 
-function caseCard(C) {
-  const s = caseStatus(C), locked = isLocked(C);
-  return `<article class="case-card${C.gen ? ' gen' : ''}${locked ? ' locked' : ''}">
-    <div class="folder-tab">ДЕЛО №${esc(numOf(C))}</div>
+/** Карточка выбранного дела: описание, сложность, статус и кнопка. */
+function caseInfo(C) {
+  const s = caseStatus(C), locked = isLocked(C), started = S.cases[C.id]?.status === 'open';
+  openDlg(`<div class="ci">
+    <p class="ci-num">ДЕЛО №${esc(numOf(C))}</p>
     <h3>${esc(C.title)}</h3>
-    <p class="tag">${esc(C.tagline)}</p>
+    <p class="ci-diff">${starsHTML(starsOf(C))}<span>${DIFF_NAMES[starsOf(C)]}</span></p>
+    <p class="ci-tag">${esc(C.tagline)}</p>
     <p class="small muted">${esc(C.place)}</p>
-    <div class="chips"><span class="chip dstar">${starsHTML(starsOf(C))}</span>${C.mechName ? `<span class="chip">${esc(C.mechName)}</span>` : '<span class="chip">Генератор</span>'}<span class="chip">${C.suspects.length} подозреваемых</span><span class="chip">${C.items.length} улик</span></div>
-    ${locked ? `<p class="c-lock">${icon('lock')}<span>${lockHTML()}</span></p>` : `<p class="st ${s.c}">${s.t}</p>
-    <div class="row"><button class="btn" data-a="open" data-v="${C.id}">${S.cases[C.id]?.status === 'open' ? 'Продолжить' : 'Открыть дело'}</button>${C.gen ? `<button class="btn ghost sm" data-a="del-gen" data-v="${C.seed}" aria-label="Убрать дело из списка">Убрать</button>` : ''}</div>`}
-  </article>`;
+    <div class="chips">${C.mechName ? `<span class="chip">${esc(C.mechName)}</span>` : '<span class="chip">Генератор</span>'}<span class="chip">${C.suspects.length} подозреваемых</span><span class="chip">${C.items.length} улик</span></div>
+    ${locked ? `<p class="ci-lock">${icon('lock')}<span>${lockHTML()}</span></p>`
+      : `<p class="st ${s.c}">${s.t}</p>
+    <div class="row"><button class="btn red" data-a="open" data-v="${C.id}">${started ? 'Продолжить' : s.c === 'ok' || s.c === 'bad' ? 'Открыть снова' : 'Открыть дело'}</button>${C.gen ? `<button class="btn ghost sm" data-a="del-gen" data-v="${C.seed}" aria-label="Убрать дело из списка">Убрать</button>` : ''}</div>`}
+  </div>`, 'ci-dlg');
 }
 
 function secProfile() {
@@ -725,9 +743,10 @@ document.addEventListener('click', async e => {
     case 'snd': S.settings.sfx = !S.settings.sfx; sfx.setSound(S.settings.sfx); if (S.settings.sfx && S.settings.rain) sfx.setRain(true); save('profile'); render(); break;
     case 'rain': S.settings.rain = !S.settings.rain; sfx.setRain(S.settings.rain); save('profile'); render(); break;
     case 'gen': newGen(); break;
-    case 'open': if (isLocked(getCase(v))) { toast(lockText()); break; }
+    case 'case-info': { const C = getCase(v); if (C) caseInfo(C); break; }
+    case 'open': closeDlg(); if (isLocked(getCase(v))) { toast(lockText()); break; }
       go('case', { id: v, tab: S.cases[v] ? (S.ui.id === v ? S.ui.tab : 'brief') : 'brief' }); break;
-    case 'del-gen': S.gen = S.gen.filter(x => x !== +v); delete S.cases['R' + v]; save('profile'); renderMenu(); break;
+    case 'del-gen': closeDlg(); S.gen = S.gen.filter(x => x !== +v); delete S.cases['R' + v]; save('profile'); renderMenu(); break;
     case 'menu': closeDlg(); cmp = null; go('menu', { sec: SECTIONS[v] ? v : null }); break;
     case 'home': go('menu', { sec: null }); break;
     case 'sec': go('menu', { sec: v }); break;
