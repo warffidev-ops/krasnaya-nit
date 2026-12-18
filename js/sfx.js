@@ -8,9 +8,21 @@ const ac = () => {
     if (!A) return null;
     ctx = new A();
   }
-  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  // На iPhone после звонка или сворачивания состояние бывает 'interrupted', а не 'suspended' — будим из любого не-'running'.
+  if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {});
   return ctx;
 };
+
+/** iPhone: тип звуковой сессии. По умолчанию страница — «ambient», и беззвучный режим (переключатель
+ *  сбоку или кнопка действия) глушит весь Web Audio. 'playback' — как у музыки и видео: звук идёт и в
+ *  беззвучном режиме. Включаем, только пока в игре что-то должно звучать. Есть в Safari с iOS 16.4. */
+let session = '';
+function syncSession() {
+  const t = on || (mus.want && mus.vol > 0) ? 'playback' : 'auto';
+  if (t === session) return;
+  session = t;
+  try { if (navigator.audioSession) navigator.audioSession.type = t; } catch { /* нет API — оставляем как есть */ }
+}
 
 function noise(c, dur) {
   const b = c.createBuffer(1, Math.max(1, c.sampleRate * dur), c.sampleRate);
@@ -62,7 +74,7 @@ export function play(name) {
   try { const c = ac(); if (c && SOUNDS[name]) SOUNDS[name](c, c.currentTime + 0.01); } catch { /* звук необязателен */ }
 }
 
-export function setSound(v) { on = v; if (!v) setRain(false); }
+export function setSound(v) { on = v; syncSession(); if (!v) setRain(false); }
 
 /** Фоновый дождь: отфильтрованный шум. */
 export function setRain(v) {
@@ -135,13 +147,14 @@ function musicStop() {
 export function setMusic(want, vol) {
   if (vol != null) setMusicVolume(vol);
   mus.want = !!want;
+  syncSession();
   if (!want) { musicStop(); return; }
   if (mus.src) return;
   musicLoad().then(() => { if (mus.want) musicStart(); }).catch(() => { /* статус «error» уже разослан */ });
 }
 
 export function setMusicVolume(v) {
-  mus.vol = v;
+  mus.vol = v; syncSession();
   if (mus.gain && ctx) mus.gain.gain.setTargetAtTime(level(v), ctx.currentTime, 0.05);
 }
 
