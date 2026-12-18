@@ -62,12 +62,14 @@ function closeDoc() { const o = $('#doc'); o.classList.remove('on'); o.hidden = 
 function render() {
   if (S.ui.scr === 'case' && getCase(S.ui.id)) renderCase(); else { S.ui.scr = 'menu'; renderMenu(); }
 }
+/** После перехода фокус — на заголовок раздела или первую строку меню (для клавиатуры и экранного диктора). */
+const focusNew = () => $('#app [data-focus]')?.focus({ preventScroll: true });
 function go(scr, extra = {}) {
   Object.assign(S.ui, { scr }, extra); saveUI(); sfx.play('paper');
   const app = $('#app');
-  if (reduce) { render(); scrollTo(0, 0); return; }
+  if (reduce) { render(); scrollTo(0, 0); focusNew(); return; }
   app.classList.add('leave');
-  setTimeout(() => { app.classList.remove('leave'); render(); scrollTo(0, 0); app.classList.add('enter'); setTimeout(() => app.classList.remove('enter'), 400); }, 180);
+  setTimeout(() => { app.classList.remove('leave'); render(); scrollTo(0, 0); focusNew(); app.classList.add('enter'); setTimeout(() => app.classList.remove('enter'), 400); }, 180);
 }
 
 /* ─────────────── статистика и профиль ─────────────── */
@@ -110,39 +112,86 @@ function caseStatus(C) {
 }
 
 /* ─────────────── главное меню ─────────────── */
+/** Разделы главного меню: каждый открывается отдельным экраном. */
+const SECTIONS = { cases: 'Выбрать дело', profile: 'Профиль', awards: 'Достижения', stats: 'Статистика', history: 'История' };
+const allCases = () => [...CASES, ...S.gen.map(sd => getCase('R' + sd)).filter(Boolean)];
+
+/** Дело, которое можно продолжить: последнее открытое, иначе любое начатое, свежее первым. */
+function resumeCase() {
+  const open = id => S.cases[id]?.status === 'open' && getCase(id);
+  if (S.ui.last && open(S.ui.last)) return getCase(S.ui.last);
+  const ids = Object.keys(S.cases).filter(open).sort((a, b) => (S.cases[b].upd || 0) - (S.cases[a].upd || 0));
+  return ids.length ? getCase(ids[0]) : null;
+}
+
 function renderMenu() {
   $('#bnav').hidden = true; $('#bnav').innerHTML = ''; document.body.classList.remove('in-case');
-  const st = stats(), rk = E.rank(st.points);
-  const all = [...CASES, ...S.gen.map(sd => getCase('R' + sd)).filter(Boolean)];
-  const resume = S.ui.last && S.cases[S.ui.last]?.status === 'open' && getCase(S.ui.last);
-  $('#app').innerHTML = `
-  <header class="top band"><div class="wrap top-in">
+  const sec = SECTIONS[S.ui.sec] ? S.ui.sec : null;
+  document.body.classList.toggle('in-sec', !!sec);
+  $('#app').innerHTML = topBar() + (sec ? secScreen(sec) : homeScreen()) + `
+  <footer class="band foot"><div class="wrap"><p class="muted small">Прогресс сохраняется автоматически${S._db ? (Auth.user() ? ' в аккаунте и на этом устройстве' : ' в вашей личной базе и в браузере') : Auth.user() ? ' на этом устройстве; с аккаунтом синхронизируется, когда есть связь' : ' в браузере'}. Разгадка каждого дела задана заранее; ИИ только озвучивает персонажей и подсказывает.</p></div></footer>`;
+  $('#detName')?.addEventListener('input', e => { S.profile.name = e.target.value.slice(0, 30) || 'Детектив'; save('profile'); });
+}
+
+function topBar() {
+  return `<header class="top band"><div class="wrap top-in">
     <span class="brand">КРАСНАЯ <b>НИТЬ</b></span>
     <div class="top-r">
       <button class="tb" data-a="snd" aria-pressed="${S.settings.sfx}">Звук: ${S.settings.sfx ? 'вкл' : 'выкл'}</button>
       <button class="tb" data-a="rain" aria-pressed="${S.settings.rain}">Дождь</button>
       ${Auth.available() ? `<button class="tb acc-btn" data-a="account">${Auth.user() ? `${validAvatar(S.profile.avatar) ? `<img class="acc-av" src="${S.profile.avatar}" alt="">` : '<span class="acc-dot" aria-hidden="true"></span>'}${esc(shortMail(Auth.user().email))}` : 'Войти'}</button>` : ''}
       <claude-share></claude-share>
-    </div></div></header>
-  <section class="hero band"><div class="wrap hero-in">
+    </div></div></header>`;
+}
+
+/** Стартовый экран: «Продолжить» появляется первой строкой, только если есть начатое дело. */
+function homeScreen() {
+  const st = stats(), rk = E.rank(st.points), res = resumeCase();
+  const solved = CASES.filter(c => S.cases[c.id]?.status === 'solved').length;
+  const bd = badges(), got = bd.filter(b => b[2]).length, closed = st.solved + st.failed;
+  const rows = [
+    res && ['open', res.id, 'Продолжить', `«${res.title}» · ${caseStatus(res).t.replace(/^В работе · /, '')}`],
+    ['sec', 'cases', 'Выбрать дело', `${CASES.length} дел в архиве · раскрыто ${solved}${S.gen.length ? ` · случайных: ${S.gen.length}` : ''}`],
+    ['sec', 'profile', 'Профиль', `${S.profile.name} · ${rk.name}`],
+    ['sec', 'awards', 'Достижения', `получено ${got} из ${bd.length}`],
+    ['sec', 'stats', 'Статистика', closed ? `раскрыто ${st.solved} · точность ${st.acc}%` : 'пока пусто'],
+    ['sec', 'history', 'История', closed ? `закрытых дел: ${closed}` : 'пока пусто']
+  ].filter(Boolean);
+  return `<section class="hero band home"><div class="wrap hero-in">
     <div class="hero-txt">
       <h1>КРАСНАЯ <b>НИТЬ</b></h1>
       <p class="lead">Улики, допросы, ложь и красная нить. В каждом деле правда известна заранее — её нужно найти и доказать.</p>
-      <div class="row">
-        <button class="btn big red" data-a="start">${resume ? 'Продолжить расследование' : 'Начать расследование'}</button>
-        <button class="btn big ghost" data-a="gen">Случайное дело</button>
-      </div>
-      <p class="muted small">${resume ? `Открыто: «${esc(resume.title)}». ` : ''}${aiState === 'on' ? 'ИИ-допросы включены.' : aiState === 'wait' ? 'Подключаем ИИ…' : aiState === 'guest' ? '<button class="lnk" data-a="account">Войдите</button>, чтобы включить ИИ-допросы и хранить прогресс в аккаунте.' : 'ИИ недоступен — работают сценарные допросы.'}</p>
+      <nav class="mm" aria-label="Главное меню"><ol>${rows.map(([a, v, t, sub], i) => `
+        <li><button class="mm-row${i ? '' : ' primary'}" data-a="${a}" data-v="${v}"${i ? '' : ' data-focus'}>
+          <span class="mm-n" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>
+          <span class="mm-t">${t}<small>${esc(sub)}</small></span>
+          <span class="mm-go" aria-hidden="true">→</span>
+        </button></li>`).join('')}
+      </ol></nav>
+      <p class="muted small">${aiState === 'on' ? 'ИИ-допросы включены.' : aiState === 'wait' ? 'Подключаем ИИ…' : aiState === 'guest' ? '<button class="lnk" data-a="account">Войдите</button>, чтобы включить ИИ-допросы и хранить прогресс в аккаунте.' : 'ИИ недоступен — работают сценарные допросы.'}</p>
     </div>
     <div class="hero-art">${POSTER}</div>
   </div></section>
-
   ${installHint() ? `<section class="band install"><div class="wrap inst-in"><span class="inst-ic" aria-hidden="true">${icon('phone')}</span>
     <p><b>Поставь игру на iPhone как приложение.</b> В Safari нажми «Поделиться» <span class="share-ic" aria-hidden="true">⬆</span>, затем «На экран „Домой“». Игра откроется на весь экран и будет работать без интернета.</p>
-    <button class="tb" data-a="install-hide">Понятно</button></div></section>` : ''}
-  <section class="band"><div class="wrap">
-    <h2>Дела</h2>
-    <div class="cases">${all.map(C => { const s = caseStatus(C); return `
+    <button class="tb" data-a="install-hide">Понятно</button></div></section>` : ''}`;
+}
+
+/** Экран раздела: заголовок с кнопкой «Меню» и содержимое. */
+function secScreen(sec) {
+  return `<section class="band sec-head"><div class="wrap sec-in">
+    <button class="tb back" data-a="home" aria-label="В главное меню">←<span class="wide"> Меню</span></button>
+    <h1 tabindex="-1" data-focus>${SECTIONS[sec]}</h1>
+  </div></section>
+  <section class="band sec-body"><div class="wrap">${{ cases: secCases, profile: secProfile, awards: secAwards, stats: secStats, history: secHistory }[sec]()}</div></section>`;
+}
+
+function secCases() {
+  return `<div class="sec-tools">
+      <button class="btn red" data-a="gen">Случайное дело</button>
+      <p class="muted small">Генератор соберёт новое дело: свои подозреваемые, улики и заранее заданная разгадка.</p>
+    </div>
+    <div class="cases">${allCases().map(C => { const s = caseStatus(C); return `
       <article class="case-card${C.gen ? ' gen' : ''}">
         <div class="folder-tab">ДЕЛО №${esc(numOf(C))}</div>
         <h3>${esc(C.title)}</h3>
@@ -150,42 +199,59 @@ function renderMenu() {
         <p class="small muted">${esc(C.place)}</p>
         <div class="chips"><span class="chip">${esc(C.diff)}</span>${C.mechName ? `<span class="chip">${esc(C.mechName)}</span>` : '<span class="chip">Генератор</span>'}<span class="chip">${C.suspects.length} подозреваемых</span><span class="chip">${C.items.length} улик</span></div>
         <p class="st ${s.c}">${s.t}</p>
-        <div class="row"><button class="btn" data-a="open" data-v="${C.id}">Открыть дело</button>${C.gen ? `<button class="btn ghost sm" data-a="del-gen" data-v="${C.seed}" aria-label="Убрать дело из списка">Убрать</button>` : ''}</div>
-      </article>`; }).join('')}</div>
-  </div></section>
+        <div class="row"><button class="btn" data-a="open" data-v="${C.id}">${S.cases[C.id]?.status === 'open' ? 'Продолжить' : 'Открыть дело'}</button>${C.gen ? `<button class="btn ghost sm" data-a="del-gen" data-v="${C.seed}" aria-label="Убрать дело из списка">Убрать</button>` : ''}</div>
+      </article>`; }).join('')}</div>`;
+}
 
-  <section class="band dark"><div class="wrap two">
-    <div class="profile">
-      <h2>Профиль детектива</h2>
-      <div class="badge-card">
-        <button class="avatar" data-a="avatar" aria-label="Сменить фото детектива">${myFace()}<span class="av-edit" aria-hidden="true">Сменить фото</span></button>
-        <div>
-          <label class="small muted" for="detName">Имя</label>
-          <input id="detName" value="${esc(S.profile.name)}" maxlength="30">
-          <p class="rank">${esc(rk.name)}</p>
-          <div class="bar"><i style="width:${rk.next ? Math.round((st.points - rk.from) / (rk.next[0] - rk.from) * 100) : 100}%"></i></div>
-          <p class="small muted">${st.points} очков${rk.next ? ` · до звания «${rk.next[1]}» — ${rk.next[0] - st.points}` : ' · высшее звание'}</p>
-        </div>
+function secProfile() {
+  const st = stats(), rk = E.rank(st.points), bd = badges();
+  const u = Auth.available() && Auth.user();
+  return `<div class="profile sec-narrow">
+    <div class="badge-card">
+      <button class="avatar" data-a="avatar" aria-label="Сменить фото детектива">${myFace()}<span class="av-edit" aria-hidden="true">Сменить фото</span></button>
+      <div>
+        <label class="small muted" for="detName">Имя</label>
+        <input id="detName" value="${esc(S.profile.name)}" maxlength="30">
+        <p class="rank">${esc(rk.name)}</p>
+        <div class="bar"><i style="width:${rk.next ? Math.round((st.points - rk.from) / (rk.next[0] - rk.from) * 100) : 100}%"></i></div>
+        <p class="small muted">${st.points} очков${rk.next ? ` · до звания «${rk.next[1]}» — ${rk.next[0] - st.points}` : ' · высшее звание'}</p>
       </div>
-      <h3>Награды</h3>
-      <ul class="badges">${badges().map(([n, d, got]) => `<li class="${got ? 'got' : ''}"><b>${esc(n)}</b><span>${esc(d)}</span></li>`).join('')}</ul>
     </div>
-    <div>
-      <h2>Статистика</h2>
-      <div class="tiles">
-        <div><b>${st.solved}</b><span>раскрыто</span></div><div><b>${st.failed}</b><span>провалено</span></div>
-        <div><b>${st.acc}%</b><span>точность обвинений</span></div><div><b>${st.avg}</b><span>средний балл</span></div>
-        <div><b>${st.contra}</b><span>противоречий найдено</span></div><div><b>${st.qs}</b><span>реплик на допросах</span></div>
-      </div>
-      <h3>История расследований</h3>
-      ${S.history.length ? `<ol class="hist">${S.history.slice().reverse().slice(0, 20).map(x => `
-        <li class="${x.ok ? 'ok' : 'bad'}"><span class="when">${dateStr(x.at)}</span><b>№${esc(x.num)} «${esc(x.title)}»</b>
-        <span>${x.ok ? 'Раскрыто ' + '★'.repeat(x.stars) : 'Провал'} · ${x.score} очк. · обвинён(а): ${esc(x.accused)}</span></li>`).join('')}</ol>`
-        : '<p class="muted">Закрытых дел пока нет. Первое ждёт на столе.</p>'}
-    </div>
-  </div></section>
-  <footer class="band foot"><div class="wrap"><p class="muted small">Прогресс сохраняется автоматически${S._db ? (Auth.user() ? ' в аккаунте и на этом устройстве' : ' в вашей личной базе и в браузере') : Auth.user() ? ' на этом устройстве; с аккаунтом синхронизируется, когда есть связь' : ' в браузере'}. Разгадка каждого дела задана заранее; ИИ только озвучивает персонажей и подсказывает.</p></div></footer>`;
-  $('#detName').addEventListener('input', e => { S.profile.name = e.target.value.slice(0, 30) || 'Детектив'; save('profile'); });
+    <ul class="pf-sum">
+      <li><b>${st.solved}</b> раскрыто дел</li>
+      <li><b>${bd.filter(b => b[2]).length} из ${bd.length}</b> наград</li>
+      <li><b>${Object.values(S.cases).filter(cs => cs.status === 'open').length}</b> дел в работе</li>
+    </ul>
+    ${Auth.available() ? `<div class="pf-acc">${u
+      ? `<p class="small muted">Аккаунт: ${esc(u.email)}. Прогресс и фото хранятся в нём.</p><button class="tb" data-a="account">Аккаунт</button>`
+      : `<p class="small muted">Войдите, чтобы прогресс и фото не потерялись и были на всех устройствах.</p><button class="tb" data-a="account">Войти</button>`}</div>` : ''}
+  </div>`;
+}
+
+function secAwards() {
+  const bd = badges(), got = bd.filter(b => b[2]).length;
+  return `<p class="muted">Получено ${got} из ${bd.length}.</p>
+    <ul class="badges big">${bd.map(([n, d, ok]) => `<li class="${ok ? 'got' : ''}"><b>${esc(n)}</b><span>${esc(d)}</span><em>${ok ? 'Получено' : 'Не получено'}</em></li>`).join('')}</ul>`;
+}
+
+function secStats() {
+  const st = stats(), open = Object.values(S.cases).filter(cs => cs.status === 'open').length;
+  const best = S.history.filter(x => x.ok).reduce((m, x) => Math.max(m, x.score), 0);
+  return `${st.solved + st.failed ? '' : '<p class="muted">Закройте первое дело — здесь появятся точность обвинений и средний балл.</p>'}
+    <div class="tiles">
+      <div><b>${st.solved}</b><span>раскрыто</span></div><div><b>${st.failed}</b><span>провалено</span></div>
+      <div><b>${st.acc}%</b><span>точность обвинений</span></div><div><b>${st.avg}</b><span>средний балл</span></div>
+      <div><b>${best}</b><span>лучший балл</span></div><div><b>${st.points}</b><span>очков звания</span></div>
+      <div><b>${open}</b><span>дел в работе</span></div><div><b>${st.contra}</b><span>противоречий найдено</span></div>
+      <div><b>${st.qs}</b><span>реплик на допросах</span></div><div><b>${st.hints}</b><span>подсказок взято</span></div>
+    </div>`;
+}
+
+function secHistory() {
+  if (!S.history.length) return `<p class="muted">Закрытых дел пока нет. Первое ждёт на столе.</p><button class="btn red" data-a="sec" data-v="cases">Выбрать дело</button>`;
+  return `<ol class="hist">${S.history.slice().reverse().map(x => `
+    <li class="${x.ok ? 'ok' : 'bad'}"><span class="when">${dateStr(x.at)}</span><b>№${esc(x.num)} «${esc(x.title)}»</b>
+    <span>${x.ok ? 'Раскрыто ' + '★'.repeat(x.stars) : 'Провал'} · ${x.score} очк. · обвинён(а): ${esc(x.accused)}</span></li>`).join('')}</ol>`;
 }
 
 /** Подсказка про установку: только в Safari на iPhone/iPad, вне Claude и не из уже установленного приложения. */
@@ -210,7 +276,7 @@ function renderCase() {
   S.ui.last = C.id;
   $('#app').innerHTML = `
   <header class="ctop"><div class="wrap ctop-in">
-    <button class="tb back" data-a="menu" aria-label="К списку дел">←<span class="wide"> Меню</span></button>
+    <button class="tb back" data-a="menu" aria-label="В главное меню">←<span class="wide"> Меню</span></button>
     <div class="ctitle"><span class="num">ДЕЛО №${esc(numOf(C))}</span><b>${esc(C.title)}</b></div>
     <div class="cstats" id="cstats"></div>
     <div class="row tight"><button class="tb ada" data-a="ada">АДА</button><button class="tb" data-a="snd" aria-label="Звук" aria-pressed="${S.settings.sfx}">${S.settings.sfx ? '♪' : '×♪'}</button></div>
@@ -219,7 +285,7 @@ function renderCase() {
   <main class="band case-main"><div class="wrap" id="tabBody"></div></main>`;
   const nav = $('#bnav');
   nav.innerHTML = TABS(C).map(([k, n, ic, sh]) => `<button role="tab" aria-selected="${S.ui.tab === k}" data-a="tab" data-v="${k}" aria-label="${esc(n)}">${icon(ic)}<span>${esc(sh || n)}</span>${k === 'ev' ? '<i class="cnt" data-newcnt></i>' : ''}</button>`).join('');
-  nav.hidden = false; document.body.classList.add('in-case');
+  nav.hidden = false; document.body.classList.add('in-case'); document.body.classList.remove('in-sec');
   renderStats(); renderTab();
 }
 
@@ -600,7 +666,7 @@ function renderResult(el) {
       ${!r.ok && !cs.reveal ? '<button class="btn ghost" data-a="reveal">Узнать правду</button>' : ''}
       ${aiState === 'on' && !cs.review ? '<button class="btn ghost" data-a="review">Рапорт комиссара (ИИ)</button>' : ''}
       <button class="btn" data-a="restart">Начать дело заново</button>
-      <button class="btn red" data-a="menu">К делам</button>
+      <button class="btn red" data-a="menu" data-v="cases">К делам</button>
     </div></div>`;
 }
 
@@ -640,7 +706,9 @@ document.addEventListener('click', async e => {
     case 'gen': newGen(); break;
     case 'open': go('case', { id: v, tab: S.cases[v] ? (S.ui.id === v ? S.ui.tab : 'brief') : 'brief' }); break;
     case 'del-gen': S.gen = S.gen.filter(x => x !== +v); delete S.cases['R' + v]; save('profile'); renderMenu(); break;
-    case 'menu': closeDlg(); cmp = null; go('menu'); break;
+    case 'menu': closeDlg(); cmp = null; go('menu', { sec: SECTIONS[v] ? v : null }); break;
+    case 'home': go('menu', { sec: null }); break;
+    case 'sec': go('menu', { sec: v }); break;
     case 'install-hide': S.settings.noInstall = true; save('profile'); renderMenu(); break;
     case 'tab': S.ui.tab = v; cmp = null; saveUI(); sfx.play('click'); renderCase(); break;
     case 'filter': S.ui.filter = v; tabEvidence($('#tabBody')); break;
@@ -690,7 +758,13 @@ document.addEventListener('click', async e => {
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!$('#dlg').hidden) closeDlg(); else if (!$('#doc').hidden) { closeDoc(); renderStats(); } }
+  if (e.key === 'Escape') { if (!$('#dlg').hidden) closeDlg(); else if (!$('#doc').hidden) { closeDoc(); renderStats(); } else if (S.ui.scr === 'menu' && S.ui.sec) go('menu', { sec: null }); return; }
+  // стрелки вверх/вниз ходят по строкам главного меню
+  const row = e.target.closest?.('.mm-row');
+  if (row && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+    const all = [...document.querySelectorAll('.mm-row')], i = all.indexOf(row);
+    all[(i + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length].focus(); e.preventDefault();
+  }
 });
 
 function freeSpot(nodes) {
@@ -710,6 +784,7 @@ function newGen() {
 function start(d) {
   S = d && d.v === 2 ? d : (loadLocal() || blank());
   S.ui ||= blank().ui;
+  S.ui.sec = null; // игра всегда открывается на стартовом меню (или в открытом деле)
   sfx.setSound(S.settings.sfx);
   render();
   // Звук и дождь требуют жеста пользователя

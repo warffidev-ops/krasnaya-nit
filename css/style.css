@@ -69,6 +69,58 @@ textarea { resize: vertical; }
 .hero-art { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; box-shadow: 0 30px 60px #000a; }
 .hero-art svg { display: block; width: 100%; height: auto; }
 @media (max-width: 760px) { .hero-in { grid-template-columns: minmax(0, 1fr); } .hero-art { order: -1; max-height: 260px; } .hero-art svg { margin-top: -18%; } }
+/* Стартовое меню: строки как карточки картотеки */
+.mm { margin: 22px 0 16px; }
+.mm ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-width: 540px; }
+.mm-row { width: 100%; min-height: 62px; display: grid; grid-template-columns: 34px minmax(0, 1fr) 22px; align-items: center; gap: 12px; padding: 10px 16px 10px 14px; text-align: left; color: var(--ink); background: #ffffff08; border: 1px solid var(--line); border-left: 3px solid #ffffff1f; border-radius: 4px; transition: background .15s, border-color .15s, transform .15s; }
+.mm-row:hover, .mm-row:focus-visible { background: #ffffff12; border-left-color: var(--red); transform: translateX(4px); }
+.mm-row:focus-visible { outline-offset: 1px; }
+.mm-n { font: 15px/1 var(--f-doc); color: var(--mut); }
+.mm-t { display: grid; gap: 3px; font: 25px/1.05 var(--f-title); letter-spacing: .03em; text-transform: uppercase; }
+.mm-t small { font: 13.5px/1.3 var(--f-ui); letter-spacing: 0; text-transform: none; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mm-go { font-size: 20px; color: var(--mut); transition: transform .15s, color .15s; }
+.mm-row:hover .mm-go, .mm-row:focus-visible .mm-go { color: var(--ink); transform: translateX(3px); }
+.mm-row.primary { background: linear-gradient(90deg, #d4313f2e, #d4313f0a 70%); border-color: #d4313f66; border-left-color: var(--red); }
+.mm-row.primary .mm-n, .mm-row.primary .mm-go { color: var(--red); }
+.mm-row.primary small { color: #d8c9bd; }
+.home .hero-in { align-items: start; }
+.home .hero-art { margin-top: 8px; }
+
+/* Экраны разделов */
+.sec-head { padding-block: 18px 6px; }
+.sec-in { display: flex; align-items: center; gap: 14px; }
+.sec-in h1 { margin: 0; font-size: clamp(34px, 5vw, 48px); }
+.sec-in h1:focus { outline: none; }
+.sec-in .back { flex: none; }
+.sec-body { padding-top: 14px; }
+.sec-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 18px; }
+.sec-tools p { margin: 0; max-width: 52ch; }
+.sec-narrow { max-width: 720px; }
+.pf-sum { list-style: none; padding: 0; margin: 8px 0 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.pf-sum li { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 14px; color: var(--mut); }
+.pf-sum b { display: block; font: 28px/1.1 var(--f-title); color: var(--ink); }
+.pf-acc { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; border-top: 1px solid var(--line); padding-top: 14px; }
+.pf-acc p { margin: 0; flex: 1 1 260px; }
+.badges.big { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.badges.big li { padding: 14px 16px; display: grid; gap: 4px; }
+.badges.big b { font: 22px/1.1 var(--f-title); letter-spacing: .02em; }
+.badges.big em { font-style: normal; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--mut); }
+.badges.big li.got em { color: var(--gold); }
+@media (max-width: 760px) {
+  .home .hero-in { gap: 16px; }
+  .home .hero-art { order: -1; max-height: 104px; margin-top: 0; }
+  .home .hero-art svg { margin-top: -30%; }
+  .home h1 { margin-bottom: 8px; }
+  .home .lead { font-size: 15.5px; margin-bottom: 0; }
+  .mm { margin: 14px 0 12px; }
+  .mm ol { gap: 6px; }
+  .mm-row { min-height: 58px; padding: 8px 12px 8px 10px; gap: 10px; grid-template-columns: 26px minmax(0, 1fr) 18px; }
+  .mm-t { font-size: 22px; }
+  .pf-sum { grid-template-columns: minmax(0, 1fr); }
+  .pf-sum li { display: flex; align-items: baseline; gap: 10px; }
+  .pf-sum b { display: inline; font-size: 24px; }
+}
+
 .cases { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 22px; margin-top: 8px; }
 .case-card { position: relative; background: linear-gradient(180deg, var(--paper), var(--paper2)); color: var(--pink); padding: 30px 20px 18px; border-radius: 2px 6px 6px 6px; box-shadow: 0 14px 30px #0009; margin-top: 18px; }
 .case-card .folder-tab { position: absolute; left: 0; top: -22px; background: var(--paper); color: var(--bord); padding: 4px 14px; border-radius: 6px 6px 0 0; font: 16px/1.2 var(--f-title); letter-spacing: .04em; }
