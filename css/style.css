@@ -1,4 +1,4 @@
-/* «Красная нить» — нуарная тема: чёрный, графит, бордо; документы — на бумаге. */
+/* «Алиби» — нуарная тема: чёрный, графит, бордо; документы — на бумаге. */
 :root {
   color-scheme: dark;
   --bg: #0c0b0b; --bg2: #141212; --panel: #1c1919; --line: #2e2929;
@@ -161,8 +161,10 @@ textarea { resize: vertical; }
 .gen-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 18px; max-width: 980px; }
 @media (max-width: 1000px) {
   .lvl-grid { grid-template-columns: repeat(5, minmax(230px, 80%)); overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
-    margin-inline: calc(-1 * max(4vw, 16px)); padding: 4px max(4vw, 16px) 12px; scroll-padding-inline: max(4vw, 16px); }
-  .lvl-col { scroll-snap-align: start; min-height: 300px; }
+    margin-inline: calc(-1 * max(4vw, 16px)); padding: 4px max(4vw, 16px) 12px; scroll-padding-inline: max(4vw, 16px);
+    align-items: start; }
+  /* На телефоне колонки видны по одной: каждая по своему содержимому, без пустоты внизу. */
+  .lvl-col { scroll-snap-align: start; min-height: 0; }
 }
 /* Карточка выбранного дела */
 .ci-num { margin: 0 0 4px; font: 700 13px var(--f-ui); letter-spacing: .08em; color: var(--red); }
