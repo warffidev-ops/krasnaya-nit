@@ -241,7 +241,7 @@ function caseInfo(C) {
     <p class="ci-diff">${starsHTML(starsOf(C))}<span>${DIFF_NAMES[starsOf(C)]}</span></p>
     <p class="ci-tag">${esc(C.tagline)}</p>
     <p class="small muted">${esc(C.place)}</p>
-    <div class="chips">${C.mechName ? `<span class="chip">${esc(C.mechName)}</span>` : '<span class="chip">Генератор</span>'}<span class="chip">${C.suspects.length} подозреваемых</span><span class="chip">${C.items.length} улик</span></div>
+    <div class="chips">${C.mechName ? `<span class="chip">${esc(C.mechName)}</span>` : '<span class="chip">Генератор</span>'}<span class="chip">${C.suspects.length} подозреваемых</span><span class="chip">${C.items.length} ${ulik(C.items.length)}</span></div>
     ${locked ? `<p class="ci-lock">${icon('lock')}<span>${lockHTML()}</span></p>`
       : `<p class="st ${s.c}">${s.t}</p>
     <div class="row"><button class="btn red" data-a="open" data-v="${C.id}">${started ? 'Продолжить' : s.c === 'ok' || s.c === 'bad' ? 'Открыть снова' : 'Открыть дело'}</button>${C.gen ? `<button class="btn ghost sm" data-a="del-gen" data-v="${C.seed}" aria-label="Убрать дело из списка">Убрать</button>` : ''}</div>`}
@@ -650,16 +650,29 @@ function tabMech(el) {
 }
 
 /* ── Вкладка «Обвинение» и результат ── */
+/** «улика» в нужном числе: 21 улика, 24 улики, 15 улик. */
+function ulik(n) { return (n % 10 === 1 && n % 100 !== 11) ? 'улика' : (n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) ? 'улики' : 'улик'; }
+
+/** Порядок вариантов мотива/способа: постоянный для дела, но не тот, что в данных (иначе верный ответ всегда на одном месте). */
+function optOrder(n, key) {
+  let h = 2166136261;
+  for (const ch of key) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const idx = [...Array(n).keys()];
+  for (let i = n - 1; i > 0; i--) { h = (Math.imul(h, 1103515245) + 12345) >>> 0; const j = (h >>> 8) % (i + 1); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+  return idx;
+}
+
 function tabAccuse(el) {
   const C = C_(), cs = cs_();
   if (cs.status !== 'open') { renderResult(el); return; }
   const a = cs.acc ||= { s: null, m: null, meth: null, ev: [], text: '' };
   const ready = a.s && a.m != null && a.meth != null && a.ev.length;
+  const opts = (list, name, cur) => optOrder(list.length, C.id + ':' + name).map(i => `<label class="opt${cur === i ? ' on' : ''}"><input type="radio" name="${name}" value="${i}" ${cur === i ? 'checked' : ''}>${esc(list[i])}</label>`).join('');
   el.innerHTML = `<form class="accuse" id="accForm">
     <p class="muted">Обвинение окончательное: после него дело закрывается. Разгадка проверяется по материалам дела.</p>
     <fieldset><legend>1. Кто виновен?</legend><div class="acc-sus">${C.suspects.map(s => `<label class="acc-card${a.s === s.id ? ' on' : ''}"><input type="radio" name="s" value="${s.id}" ${a.s === s.id ? 'checked' : ''}>${face(s.f, 'a' + s.id)}<b>${esc(s.name)}</b><small>${esc(s.role)}</small></label>`).join('')}</div></fieldset>
-    <fieldset><legend>2. Мотив</legend><div class="opts">${C.sol.motives.map((m, i) => `<label class="opt${a.m === i ? ' on' : ''}"><input type="radio" name="m" value="${i}" ${a.m === i ? 'checked' : ''}>${esc(m)}</label>`).join('')}</div></fieldset>
-    <fieldset><legend>3. Способ</legend><div class="opts">${C.sol.methods.map((m, i) => `<label class="opt${a.meth === i ? ' on' : ''}"><input type="radio" name="meth" value="${i}" ${a.meth === i ? 'checked' : ''}>${esc(m)}</label>`).join('')}</div>
+    <fieldset><legend>2. Мотив</legend><div class="opts">${opts(C.sol.motives, 'm', a.m)}</div></fieldset>
+    <fieldset><legend>3. Способ</legend><div class="opts">${opts(C.sol.methods, 'meth', a.meth)}</div>
       <label class="small" for="accText">Объясни своими словами, как всё произошло (необязательно, прочтёт комиссар)</label>
       <textarea id="accText" rows="3" maxlength="1200">${esc(a.text)}</textarea></fieldset>
     <fieldset><legend>4. Главные доказательства — до трёх</legend><div class="opts ev-opts">${cs.found.map(id => { const it = E.item(C, id); return `<label class="opt${a.ev.includes(id) ? ' on' : ''}"><input type="checkbox" name="ev" value="${id}" ${a.ev.includes(id) ? 'checked' : ''} ${!a.ev.includes(id) && a.ev.length >= 3 ? 'disabled' : ''}>${esc(it.name)}</label>`; }).join('')}</div></fieldset>
