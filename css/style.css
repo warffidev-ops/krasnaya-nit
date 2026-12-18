@@ -161,9 +161,7 @@ textarea { resize: vertical; }
 .gen-list { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); column-gap: 18px; max-width: 980px; }
 @media (max-width: 1000px) {
   .lvl-grid { grid-template-columns: repeat(5, minmax(230px, 80%)); overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
-    margin-inline: calc(-1 * max(4vw, 16px)); padding: 4px max(4vw, 16px) 12px; scroll-padding-inline: max(4vw, 16px);
-    align-items: start; }
-  /* На телефоне колонки видны по одной: каждая по своему содержимому, без пустоты внизу. */
+    margin-inline: calc(-1 * max(4vw, 16px)); padding: 4px max(4vw, 16px) 12px; scroll-padding-inline: max(4vw, 16px); }
   .lvl-col { scroll-snap-align: start; min-height: 0; }
 }
 /* Карточка выбранного дела */

@@ -134,7 +134,8 @@ const levelLocked = n => n > 1 && !solvedAt(n - 1);
 const isLocked = C => !!C && !C.gen && !S.cases[C.id] && levelLocked(starsOf(C));
 const lockText = n => `Откроется, когда вы раскроете любое дело сложности ${'★'.repeat(n - 1)}.`;
 const lockHTML = n => `Откроется, когда вы раскроете любое дело сложности ${starsHTML(n - 1)}`;
-/** Подпись открытой колонки — в пару к замку у закрытых: сколько дел этой сложности уже раскрыто. */
+/** Подпись открытой колонки — в пару к замку у закрытых: сколько дел этой сложности уже раскрыто.
+ *  У первой сложности подписи нет: она открыта всегда, внизу просто пустое место. */
 const openNote = (n, list) => {
   const k = list.filter(C => S.cases[C.id]?.status === 'solved').length;
   const text = list.length && k === list.length ? `Раскрыты все дела сложности ${starsHTML(n)}`
@@ -231,7 +232,7 @@ function secCases() {
         <h2 class="lvl-h">${starsHTML(n)}<span>${DIFF_NAMES[n]}</span></h2>
         <ol class="lvl-list">${list.map(row).join('')}${Array.from({ length: Math.max(0, PER_LEVEL - list.length) }, () =>
           '<li class="lc-soon" aria-label="Дело готовится">Дело готовится…</li>').join('')}</ol>
-        ${locked ? `<p class="lvl-note">${icon('lock')}<span>${lockHTML(n)}</span></p>` : openNote(n, list)}
+        ${locked ? `<p class="lvl-note">${icon('lock')}<span>${lockHTML(n)}</span></p>` : n > 1 ? openNote(n, list) : ''}
       </section>`; }).join('')}</div>
     <section class="gen-block">
       <div class="sec-tools">

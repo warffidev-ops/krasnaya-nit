@@ -55,7 +55,7 @@ const IC = {
   vial: '<path d="M24 8h16M26 8v8l-10 34c-2 6 2 8 6 8h20c4 0 8-2 6-8L38 16V8"/><path d="M20 40h24"/>',
   rail: '<path d="M6 18h52M6 50h52M12 18v32M24 18v32M36 18v32M48 18v32"/>',
   lock: '<rect x="14" y="28" width="36" height="28" rx="3"/><path d="M22 28v-8a10 10 0 0 1 20 0v8M32 38v8"/>',
-  unlock: '<rect x="14" y="28" width="36" height="28" rx="3"/><path d="M22 28V18a10 10 0 0 1 20 0v2M32 38v8"/>',
+  unlock: '<rect x="14" y="28" width="36" height="28" rx="3"/><path d="M22 28V18a10 10 0 0 1 19.8-2M32 38v8"/>',
   coat: '<path d="M22 8l10 8 10-8 14 10-4 40H12L8 18z"/><path d="M32 16v42M22 8l4 18M42 8l-4 18"/><circle cx="36" cy="32" r="1.5"/><circle cx="36" cy="42" r="1.5"/>'
 };
 
