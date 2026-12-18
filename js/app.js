@@ -114,7 +114,7 @@ function caseStatus(C) {
 
 /* ─────────────── главное меню ─────────────── */
 /** Разделы главного меню: каждый открывается отдельным экраном. */
-const SECTIONS = { cases: 'Выбрать дело', profile: 'Профиль', awards: 'Достижения', stats: 'Статистика', history: 'История' };
+const SECTIONS = { cases: 'Выбрать дело', profile: 'Профиль', awards: 'Достижения', stats: 'Статистика', history: 'История', settings: 'Настройки' };
 
 /* ─────────────── сложность: от одной до пяти звёзд ─────────────── */
 const MAX_STARS = 5;
@@ -164,8 +164,6 @@ function topBar() {
   return `<header class="top band"><div class="wrap top-in">
     <span class="brand"><span class="logo">АЛИБИ</span></span>
     <div class="top-r">
-      <button class="tb" data-a="snd" aria-pressed="${S.settings.sfx}">Звук: ${S.settings.sfx ? 'вкл' : 'выкл'}</button>
-      <button class="tb" data-a="rain" aria-pressed="${S.settings.rain}">Дождь</button>
       ${Auth.available() ? `<button class="tb acc-btn" data-a="account">${Auth.user() ? `${validAvatar(S.profile.avatar) ? `<img class="acc-av" src="${S.profile.avatar}" alt="">` : '<span class="acc-dot" aria-hidden="true"></span>'}${esc(shortMail(Auth.user().email))}` : 'Войти'}</button>` : ''}
       <claude-share></claude-share>
     </div></div></header>`;
@@ -182,7 +180,8 @@ function homeScreen() {
     ['sec', 'profile', 'Профиль', `${S.profile.name} · ${rk.name}`],
     ['sec', 'awards', 'Достижения', `получено ${got} из ${bd.length}`],
     ['sec', 'stats', 'Статистика', closed ? `раскрыто ${st.solved} · точность ${st.acc}%` : 'пока пусто'],
-    ['sec', 'history', 'История', closed ? `закрытых дел: ${closed}` : 'пока пусто']
+    ['sec', 'history', 'История', closed ? `закрытых дел: ${closed}` : 'пока пусто'],
+    ['sec', 'settings', 'Настройки', `звук ${S.settings.sfx ? 'вкл' : 'выкл'} · дождь ${S.settings.rain ? 'вкл' : 'выкл'}`]
   ].filter(Boolean);
   return `<section class="hero band home"><div class="wrap hero-in">
     <div class="hero-txt">
@@ -210,7 +209,7 @@ function secScreen(sec) {
     <button class="tb back" data-a="home" aria-label="В главное меню">←<span class="wide"> Меню</span></button>
     <h1 tabindex="-1" data-focus>${SECTIONS[sec]}</h1>
   </div></section>
-  <section class="band sec-body"><div class="wrap">${{ cases: secCases, profile: secProfile, awards: secAwards, stats: secStats, history: secHistory }[sec]()}</div></section>`;
+  <section class="band sec-body"><div class="wrap">${{ cases: secCases, profile: secProfile, awards: secAwards, stats: secStats, history: secHistory, settings: secSettings }[sec]()}</div></section>`;
 }
 
 const PER_LEVEL = 3;
@@ -308,6 +307,20 @@ function secHistory() {
   return `<ol class="hist">${S.history.slice().reverse().map(x => `
     <li class="${x.ok ? 'ok' : 'bad'}"><span class="when">${dateStr(x.at)}</span><b>№${esc(x.num)} «${esc(x.title)}»</b>
     <span>${x.ok ? 'Раскрыто ' + '★'.repeat(x.stars) : 'Провал'} · ${x.score} очк. · обвинён(а): ${esc(x.accused)}</span></li>`).join('')}</ol>`;
+}
+
+/** После перерисовки фокус остаётся на нажатом переключателе — иначе клавиатура и диктор теряют место. */
+const keepFocus = a => $(`#app [data-a="${a}"]`)?.focus({ preventScroll: true });
+
+/** «Настройки»: переключатели звука и шума дождя (раньше были кнопками в шапке). */
+function secSettings() {
+  const sw = (a, on, title, sub) => `<li><button class="set-row" role="switch" aria-checked="${on}" data-a="${a}">
+      <span class="set-t">${title}<small>${sub}</small></span><span class="sw" aria-hidden="true"></span></button></li>`;
+  const { sfx: snd, rain } = S.settings;
+  return `<ul class="set-list sec-narrow">
+    ${sw('snd', snd, 'Звук', 'Шелест бумаги, печатная машинка, штамп и сигналы находок')}
+    ${sw('rain', rain, 'Дождь', snd ? 'Тихий шум дождя на фоне' : rain ? 'Зазвучит, когда вы включите звук' : 'Тихий шум дождя на фоне — играет, когда включён звук')}
+  </ul>`;
 }
 
 /** Подсказка про установку: только в Safari на iPhone/iPad, вне Claude и не из уже установленного приложения. */
@@ -764,8 +777,8 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('[data-a]'); if (!t) return;
   const a = t.dataset.a, v = t.dataset.v;
   switch (a) {
-    case 'snd': S.settings.sfx = !S.settings.sfx; sfx.setSound(S.settings.sfx); if (S.settings.sfx && S.settings.rain) sfx.setRain(true); save('profile'); render(); break;
-    case 'rain': S.settings.rain = !S.settings.rain; sfx.setRain(S.settings.rain); save('profile'); render(); break;
+    case 'snd': S.settings.sfx = !S.settings.sfx; sfx.setSound(S.settings.sfx); if (S.settings.sfx && S.settings.rain) sfx.setRain(true); save('profile'); render(); keepFocus(a); break;
+    case 'rain': S.settings.rain = !S.settings.rain; sfx.setRain(S.settings.rain); save('profile'); render(); keepFocus(a); break;
     case 'gen': newGen(); break;
     case 'case-info': { const C = getCase(v); if (C) caseInfo(C); break; }
     case 'open': closeDlg(); { const L = getCase(v); if (isLocked(L)) { toast(lockText(starsOf(L))); break; } }
