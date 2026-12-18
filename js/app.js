@@ -154,7 +154,7 @@ function renderMenu() {
 
 function topBar() {
   return `<header class="top band"><div class="wrap top-in">
-    <span class="brand">КРАСНАЯ <b>НИТЬ</b></span>
+    <span class="brand"><span class="logo">АЛИБИ</span></span>
     <div class="top-r">
       <button class="tb" data-a="snd" aria-pressed="${S.settings.sfx}">Звук: ${S.settings.sfx ? 'вкл' : 'выкл'}</button>
       <button class="tb" data-a="rain" aria-pressed="${S.settings.rain}">Дождь</button>
@@ -178,8 +178,8 @@ function homeScreen() {
   ].filter(Boolean);
   return `<section class="hero band home"><div class="wrap hero-in">
     <div class="hero-txt">
-      <h1>КРАСНАЯ <b>НИТЬ</b></h1>
-      <p class="lead">Улики, допросы, ложь и красная нить. В каждом деле правда известна заранее — её нужно найти и доказать.</p>
+      <h1><span class="logo">АЛИБИ</span></h1>
+      <p class="lead">Улики, допросы и ложь. Алиби есть у всех, но правда известна заранее — её нужно найти и доказать.</p>
       <nav class="mm" aria-label="Главное меню"><ol>${rows.map(([a, v, t, sub], i) => `
         <li><button class="mm-row${i ? '' : ' primary'}" data-a="${a}" data-v="${v}"${i ? '' : ' data-focus'}>
           <span class="mm-n" aria-hidden="true">${String(i + 1).padStart(2, '0')}</span>

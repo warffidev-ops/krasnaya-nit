@@ -62,6 +62,9 @@ textarea { resize: vertical; }
 .top-in { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
 .brand { font: 24px/1 var(--f-title); letter-spacing: .04em; }
 .brand b, h1 b { font-weight: 400; color: var(--red); }
+/* Логотип «АЛИБИ»: слово перечёркнуто красной ручкой следователя — алиби не подтвердилось. */
+.logo { position: relative; display: inline-block; padding: 0 .06em; }
+.logo::after { content: ""; position: absolute; left: -.08em; right: -.08em; top: 50%; height: max(2px, .075em); background: var(--red); border-radius: 1px; transform: rotate(-7deg); box-shadow: 0 0 .25em #d4313f66; pointer-events: none; }
 .top-r { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .hero-in { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; align-items: center; }
 .hero h1 { font-size: 52px; margin-bottom: 14px; }
