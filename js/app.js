@@ -99,6 +99,7 @@ function badges() {
     ['Глаз камеры', 'Раскрыть дело по записям видеонаблюдения', ok.some(x => x.id === '004')],
     ['Чистые руки', 'Раскрыть дело в дактилоскопической лаборатории', ok.some(x => x.id === '005')],
     ['Игра случая', 'Раскрыть сгенерированное дело', ok.some(x => x.gen)],
+    ['Высшая лига', 'Раскрыть дело сложности ★★★★★', ok.some(x => starsOf(getCase(x.id)) === MAX_STARS)],
     ['Ошибка правосудия', 'Обвинить невиновного', h.some(x => !x.ok)]
   ];
 }
@@ -115,6 +116,21 @@ function caseStatus(C) {
 /** Разделы главного меню: каждый открывается отдельным экраном. */
 const SECTIONS = { cases: 'Выбрать дело', profile: 'Профиль', awards: 'Достижения', stats: 'Статистика', history: 'История' };
 const allCases = () => [...CASES, ...S.gen.map(sd => getCase('R' + sd)).filter(Boolean)];
+
+/* ─────────────── сложность: от одной до пяти звёзд ─────────────── */
+const MAX_STARS = 5;
+const DIFF_NAMES = ['', 'Очень лёгкая', 'Лёгкая', 'Средняя', 'Сложная', 'Очень сложная'];
+const starsOf = C => Math.min(MAX_STARS, Math.max(1, C?.stars || 3));
+/** Звёзды сложности (SVG, чтобы одинаково выглядели на любом шрифте): закрашенные — красные, пустые — тусклые. */
+const STAR = '<path d="M12 2.2l2.9 6.2 6.8.8-5 4.7 1.3 6.8L12 17.3l-6 3.4 1.3-6.8-5-4.7 6.8-.8z"/>';
+const starsHTML = n => `<span class="dstars" role="img" aria-label="Сложность ${n} из ${MAX_STARS}">${Array.from({ length: MAX_STARS }, (_, i) => `<svg viewBox="0 0 24 24" aria-hidden="true"${i < n ? ' class="on"' : ''}>${STAR}</svg>`).join('')}</span>`;
+/** Раскрыто ли хоть одно дело такой сложности (по истории — она не сбрасывается, если дело начать заново). */
+const solvedAt = n => S.history.some(x => x.ok && starsOf(getCase(x.id)) === n)
+  || allCases().some(c => starsOf(c) === n && S.cases[c.id]?.status === 'solved');
+/** Дело максимальной сложности закрыто, пока не раскрыто дело предыдущей. Уже начатое не закрываем. */
+const isLocked = C => !!C && starsOf(C) === MAX_STARS && !S.cases[C.id] && !solvedAt(MAX_STARS - 1);
+const lockText = () => `Откроется, когда вы раскроете любое дело сложности ${'★'.repeat(MAX_STARS - 1)}.`;
+const lockHTML = () => `Откроется, когда вы раскроете любое дело сложности ${starsHTML(MAX_STARS - 1)}`;
 
 /** Дело, которое можно продолжить: последнее открытое, иначе любое начатое, свежее первым. */
 function resumeCase() {
@@ -187,20 +203,31 @@ function secScreen(sec) {
 }
 
 function secCases() {
+  const all = allCases();
   return `<div class="sec-tools">
       <button class="btn red" data-a="gen">Случайное дело</button>
       <p class="muted small">Генератор соберёт новое дело: свои подозреваемые, улики и заранее заданная разгадка.</p>
     </div>
-    <div class="cases">${allCases().map(C => { const s = caseStatus(C); return `
-      <article class="case-card${C.gen ? ' gen' : ''}">
-        <div class="folder-tab">ДЕЛО №${esc(numOf(C))}</div>
-        <h3>${esc(C.title)}</h3>
-        <p class="tag">${esc(C.tagline)}</p>
-        <p class="small muted">${esc(C.place)}</p>
-        <div class="chips"><span class="chip">${esc(C.diff)}</span>${C.mechName ? `<span class="chip">${esc(C.mechName)}</span>` : '<span class="chip">Генератор</span>'}<span class="chip">${C.suspects.length} подозреваемых</span><span class="chip">${C.items.length} улик</span></div>
-        <p class="st ${s.c}">${s.t}</p>
-        <div class="row"><button class="btn" data-a="open" data-v="${C.id}">${S.cases[C.id]?.status === 'open' ? 'Продолжить' : 'Открыть дело'}</button>${C.gen ? `<button class="btn ghost sm" data-a="del-gen" data-v="${C.seed}" aria-label="Убрать дело из списка">Убрать</button>` : ''}</div>
-      </article>`; }).join('')}</div>`;
+    ${[1, 2, 3, 4, 5].map(n => { const list = all.filter(C => starsOf(C) === n); if (!list.length) return '';
+      const locked = n === MAX_STARS && !solvedAt(MAX_STARS - 1);
+      return `<section class="lvl${locked ? ' locked' : ''}" aria-label="Сложность ${n} из ${MAX_STARS}">
+        <h2 class="lvl-h">${starsHTML(n)}<span>${DIFF_NAMES[n]}</span></h2>
+        ${locked ? `<p class="lvl-note">${icon('lock')}<span>${lockHTML()}</span></p>` : ''}
+        <div class="cases">${list.map(caseCard).join('')}</div>
+      </section>`; }).join('')}`;
+}
+
+function caseCard(C) {
+  const s = caseStatus(C), locked = isLocked(C);
+  return `<article class="case-card${C.gen ? ' gen' : ''}${locked ? ' locked' : ''}">
+    <div class="folder-tab">ДЕЛО №${esc(numOf(C))}</div>
+    <h3>${esc(C.title)}</h3>
+    <p class="tag">${esc(C.tagline)}</p>
+    <p class="small muted">${esc(C.place)}</p>
+    <div class="chips"><span class="chip dstar">${starsHTML(starsOf(C))}</span>${C.mechName ? `<span class="chip">${esc(C.mechName)}</span>` : '<span class="chip">Генератор</span>'}<span class="chip">${C.suspects.length} подозреваемых</span><span class="chip">${C.items.length} улик</span></div>
+    ${locked ? `<p class="c-lock">${icon('lock')}<span>${lockHTML()}</span></p>` : `<p class="st ${s.c}">${s.t}</p>
+    <div class="row"><button class="btn" data-a="open" data-v="${C.id}">${S.cases[C.id]?.status === 'open' ? 'Продолжить' : 'Открыть дело'}</button>${C.gen ? `<button class="btn ghost sm" data-a="del-gen" data-v="${C.seed}" aria-label="Убрать дело из списка">Убрать</button>` : ''}</div>`}
+  </article>`;
 }
 
 function secProfile() {
@@ -335,7 +362,7 @@ function tabBrief(el) {
   el.innerHTML = `<div class="brief-grid">
     <article class="paper file">
       <span class="clip" aria-hidden="true"></span>
-      <p class="file-num">ДЕЛО №${esc(numOf(C))} · ${esc(C.diff)}</p>
+      <p class="file-num">ДЕЛО №${esc(numOf(C))} · ${DIFF_NAMES[starsOf(C)].toLowerCase()} ${starsHTML(starsOf(C))}</p>
       <h2>${esc(C.title)}</h2>
       <p class="meta">${esc(C.place)} · ${esc(C.when)}</p>
       ${C.intro.map(p => `<p>${esc(p)}</p>`).join('')}
@@ -697,14 +724,9 @@ document.addEventListener('click', async e => {
   switch (a) {
     case 'snd': S.settings.sfx = !S.settings.sfx; sfx.setSound(S.settings.sfx); if (S.settings.sfx && S.settings.rain) sfx.setRain(true); save('profile'); render(); break;
     case 'rain': S.settings.rain = !S.settings.rain; sfx.setRain(S.settings.rain); save('profile'); render(); break;
-    case 'start': {
-      const last = S.ui.last && S.cases[S.ui.last]?.status === 'open' && getCase(S.ui.last);
-      const next = last || CASES.find(c => S.cases[c.id]?.status !== 'solved');
-      if (next) go('case', { id: next.id, tab: 'brief' }); else newGen();
-      break;
-    }
     case 'gen': newGen(); break;
-    case 'open': go('case', { id: v, tab: S.cases[v] ? (S.ui.id === v ? S.ui.tab : 'brief') : 'brief' }); break;
+    case 'open': if (isLocked(getCase(v))) { toast(lockText()); break; }
+      go('case', { id: v, tab: S.cases[v] ? (S.ui.id === v ? S.ui.tab : 'brief') : 'brief' }); break;
     case 'del-gen': S.gen = S.gen.filter(x => x !== +v); delete S.cases['R' + v]; save('profile'); renderMenu(); break;
     case 'menu': closeDlg(); cmp = null; go('menu', { sec: SECTIONS[v] ? v : null }); break;
     case 'home': go('menu', { sec: null }); break;

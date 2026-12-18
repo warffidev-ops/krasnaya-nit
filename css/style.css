@@ -131,6 +131,23 @@ textarea { resize: vertical; }
 .case-card .muted, .case-card .small.muted { color: var(--pmut); }
 .case-card .chip { background: #0000000f; border-color: #00000026; color: var(--pink); }
 .case-card .st { font-weight: 600; }
+/* Сложность: звёзды и группы дел */
+.dstars { display: inline-flex; gap: .14em; vertical-align: -.14em; color: var(--red); white-space: nowrap; }
+.dstars svg { width: 1em; height: 1em; fill: currentColor; opacity: .2; }
+.dstars svg.on { opacity: 1; }
+.case-card .dstars, .paper .dstars, .file .dstars { color: #a3192a; }
+.case-card .chip.dstar { padding-inline: 10px; font-size: 15px; }
+.lvl { margin-top: 30px; }
+.lvl:first-of-type { margin-top: 8px; }
+.lvl-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0 0 4px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: clamp(26px, 3.4vw, 34px); }
+.lvl-h .dstars { font-size: 22px; vertical-align: 0; }
+.lvl-note { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; color: var(--mut); font-size: 15px; }
+.lvl-note .ic, .case-card .c-lock .ic { width: 22px; height: 22px; flex: none; }
+.case-card.locked { background: linear-gradient(180deg, #a59f94, #8f897e); box-shadow: 0 10px 22px #0007; }
+.case-card.locked .folder-tab { background: #a59f94; color: #4a3f36; }
+.case-card.locked h3, .case-card.locked .tag { color: #2e2722; }
+.case-card .c-lock { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font-weight: 600; color: #3a2f27; }
+
 .case-card .st.ok { color: #22623a; } .case-card .st.bad { color: #9a1a24; } .case-card .st.mid { color: #7a5a14; }
 .case-card .btn { background: var(--pink); color: var(--paper); }
 .case-card .btn.ghost { background: transparent; color: var(--pink); border-color: #00000040; }

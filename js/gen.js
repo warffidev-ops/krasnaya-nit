@@ -269,7 +269,7 @@ export function genCase(seed) {
 
   const cn = C.name, cf = n => n.split(' ')[0];
   return {
-    id: 'R' + seed, num: 'R-' + seed, gen: true, seed, title: pick(TITLES), diff: 'Случайная', par: 28 + N * 2,
+    id: 'R' + seed, num: 'R-' + seed, gen: true, seed, title: pick(TITLES), diff: N === 4 ? 'Лёгкая' : 'Средняя', stars: N === 4 ? 2 : 3, par: 28 + N * 2,
     mech: null, mechName: null,
     place: `${set.name}, ${set.sceneNom}`, when: `Сегодня, около ${T}`,
     tagline: `${victim.role[0].toUpperCase() + victim.role.slice(1)} найден${vg === 'f' ? 'а' : ''} мёртв${vg === 'f' ? 'ой' : 'ым'} ${set.inScene}.`,
