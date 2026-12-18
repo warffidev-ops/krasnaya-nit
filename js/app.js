@@ -123,13 +123,14 @@ const starsOf = C => Math.min(MAX_STARS, Math.max(1, C?.stars || 3));
 /** Звёзды сложности (SVG, чтобы одинаково выглядели на любом шрифте): закрашенные — красные, пустые — тусклые. */
 const STAR = '<path d="M12 2.2l2.9 6.2 6.8.8-5 4.7 1.3 6.8L12 17.3l-6 3.4 1.3-6.8-5-4.7 6.8-.8z"/>';
 const starsHTML = n => `<span class="dstars" role="img" aria-label="Сложность ${n} из ${MAX_STARS}">${Array.from({ length: MAX_STARS }, (_, i) => `<svg viewBox="0 0 24 24" aria-hidden="true"${i < n ? ' class="on"' : ''}>${STAR}</svg>`).join('')}</span>`;
-/** Раскрыто ли хоть одно дело из архива такой сложности (по истории — она не сбрасывается, если дело начать заново).
- *  Случайные дела генератора в лестницу сложности не входят: их не закрываем и не засчитываем. */
-const solvedAt = n => S.history.some(x => x.ok && !String(x.id).startsWith('R') && starsOf(getCase(x.id)) === n)
-  || CASES.some(c => starsOf(c) === n && S.cases[c.id]?.status === 'solved');
+/** Раскрыто ли хоть одно дело такой сложности, из архива или случайное
+ *  (по истории — она не сбрасывается, если дело начать заново или убрать из списка). */
+const solvedLevel = id => { const C = getCase(id); return C ? starsOf(C) : 0; };
+const solvedAt = n => S.history.some(x => x.ok && solvedLevel(x.id) === n)
+  || Object.keys(S.cases).some(id => S.cases[id]?.status === 'solved' && solvedLevel(id) === n);
 /** Уровень закрыт, пока не раскрыто дело предыдущего. Первый уровень открыт всегда. */
 const levelLocked = n => n > 1 && !solvedAt(n - 1);
-/** Дело закрыто вместе со своим уровнем. Уже начатое не закрываем. */
+/** Дело закрыто вместе со своим уровнем. Уже начатое и случайное (его игрок создаёт сам) не закрываем. */
 const isLocked = C => !!C && !C.gen && !S.cases[C.id] && levelLocked(starsOf(C));
 const lockText = n => `Откроется, когда вы раскроете любое дело сложности ${'★'.repeat(n - 1)}.`;
 const lockHTML = n => `Откроется, когда вы раскроете любое дело сложности ${starsHTML(n - 1)}`;
