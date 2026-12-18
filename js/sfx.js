@@ -1,17 +1,12 @@
 // Звуковые эффекты на Web Audio — синтез без внешних файлов.
 
-let ctx = null, rainNode = null, rainWant = false, on = true;
-/** Был ли жест пользователя. Контекст звука создаём только внутри жеста: созданный раньше
- *  iPhone держит на паузе и потом может так и не отпустить. */
-let gestured = false, stuck = 0, born = 0;
+let ctx = null, rainNode = null, on = true;
 
 const ac = () => {
   if (!ctx) {
-    if (!gestured) return null;
     const A = window.AudioContext || window.webkitAudioContext;
     if (!A) return null;
-    ctx = new A(); born = performance.now();
-    ctx.onstatechange = () => soundNotify();
+    ctx = new A();
   }
   // На iPhone после звонка или сворачивания состояние бывает 'interrupted', а не 'suspended' — будим из любого не-'running'.
   if (ctx.state !== 'running' && !document.hidden) ctx.resume().catch(() => {});
@@ -79,13 +74,10 @@ export function play(name) {
   try { const c = ac(); if (c && SOUNDS[name]) SOUNDS[name](c, c.currentTime + 0.01); } catch { /* звук необязателен */ }
 }
 
-export function setSound(v) { on = v; syncSession(); if (v) setRain(rainWant); else stopRain(); }
+export function setSound(v) { on = v; syncSession(); if (!v) setRain(false); }
 
-function stopRain() { if (rainNode) { try { rainNode.n.stop(); } catch { /* уже */ } rainNode = null; } }
-
-/** Фоновый дождь: отфильтрованный шум. Если звука ещё нет (не было касания) — запомним и включим при касании. */
+/** Фоновый дождь: отфильтрованный шум. */
 export function setRain(v) {
-  rainWant = !!v;
   try {
     if (v && on && !rainNode) {
       const c = ac(); if (!c) return;
@@ -94,7 +86,9 @@ export function setRain(v) {
       const g = c.createGain(); g.gain.value = 0.05;
       n.connect(f); f.connect(g); g.connect(c.destination); n.start();
       rainNode = { n, g };
-    } else if (!v) stopRain();
+    } else if (!v && rainNode) {
+      rainNode.n.stop(); rainNode = null;
+    }
   } catch { rainNode = null; }
 }
 
@@ -106,8 +100,7 @@ const mus = { want: false, vol: 0.6, buf: null, loop: null, src: null, gain: nul
 /** Ползунок 0…1 → усиление: квадрат, чтобы громкость менялась на слух равномерно; трек громкий, потолок 0.9. */
 const level = v => Math.pow(Math.min(1, Math.max(0, v)), 2) * 0.9;
 
-function soundNotify() { dispatchEvent(new CustomEvent('musicstate', { detail: mus.state })); }
-function musicNotify(state) { mus.state = state; soundNotify(); }
+function musicNotify(state) { mus.state = state; dispatchEvent(new CustomEvent('musicstate', { detail: state })); }
 
 /** Звучащая часть трека: от первого до последнего отсчёта громче −60 дБ (плюс 0,12 с на затухание). */
 function edges(b) {
@@ -119,25 +112,18 @@ function edges(b) {
   return [s / b.sampleRate, Math.min(n, e + Math.round(b.sampleRate * 0.12)) / b.sampleRate];
 }
 
-/** Файл трека скачиваем сразу при запуске — к первому касанию он уже на месте. */
-let musBytes = null;
-const musicFetch = () => musBytes ||= fetch(MUSIC_URL)
-  .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
-  .catch(e => { musBytes = null; throw e; });
-
-const WAIT = new Error('ждём касания');
 function musicLoad() {
   if (mus.buf) return Promise.resolve(mus.buf);
-  const c = ac();
-  if (!c) { musicFetch().catch(() => musicNotify('error')); return Promise.reject(WAIT); }
   mus.job ||= (async () => {
     musicNotify('loading');
-    const data = (await musicFetch()).slice(0); // копия: decodeAudioData забирает буфер себе
+    const c = ac(); if (!c) throw new Error('нет Web Audio');
+    const r = await fetch(MUSIC_URL); if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.arrayBuffer();
     // колбэки — для старого Safari; промис новых браузеров гасим, чтобы не было «Uncaught (in promise)»
     const b = await new Promise((ok, bad) => { c.decodeAudioData(data, ok, bad)?.catch?.(() => {}); });
     mus.buf = b; mus.loop = edges(b); musicNotify('ok');
     return b;
-  })().catch(e => { musicNotify('error'); musBytes = null; throw e; }).finally(() => { mus.job = null; });
+  })().catch(e => { musicNotify('error'); throw e; }).finally(() => { mus.job = null; });
   return mus.job;
 }
 
@@ -177,33 +163,8 @@ export const musicState = () => mus.state;
 /** Для проверки: играет ли, состояние звука в браузере и точки петли в секундах. */
 export const musicInfo = () => ({ state: mus.state, playing: !!mus.src, ctx: ctx?.state, loop: mus.loop, len: mus.buf?.duration });
 
-/** Касание, клик или клавиша. Браузеры (особенно на iPhone) дают звук только после жеста пользователя:
- *  здесь создаём или будим контекст, «отпираем» его беззвучным буфером и запускаем то, что ждало. */
-export function unlock() {
-  gestured = true;
-  // Контекст давно создан, но не просыпается уже второе касание подряд — пересоздаём его внутри жеста.
-  if (ctx && ctx.state !== 'running' && performance.now() - born > 1500 && ++stuck > 1) {
-    try { ctx.close(); } catch { /* уже */ }
-    ctx = null; rainNode = null; mus.src = mus.gain = null; stuck = 0;
-  }
-  const c = ac(); if (!c) return;
-  if (c.state === 'running') stuck = 0;
-  try { const b = c.createBufferSource(); b.buffer = c.createBuffer(1, 1, c.sampleRate); b.connect(c.destination); b.start(0); } catch { /* не страшно */ }
-  if (rainWant && on && !rainNode) setRain(true);
-  if (mus.want && !mus.src) setMusic(true);
-  soundNotify();
-}
-
-/** Проверка из «Настроек»: короткий сигнал находки, даже если звуки выключены. */
-export function test() { unlock(); try { const c = ac(); if (c) SOUNDS.found(c, c.currentTime + 0.02); } catch { /* нет звука */ } }
-
-/** Строка состояния для «Настроек»: что с контекстом звука, с треком и с режимом iPhone. */
-export function status() {
-  const st = !ctx ? 'ждёт первого касания' : { running: 'работает', suspended: 'на паузе — коснитесь экрана', interrupted: 'прерван системой — коснитесь экрана', closed: 'выключен' }[ctx.state] || ctx.state;
-  const tr = { idle: 'не загружен', loading: 'загружается', ok: 'загружен', error: 'не загрузился' }[mus.state];
-  let ios = ''; try { if (navigator.audioSession) ios = ` · режим iOS: ${navigator.audioSession.type}`; } catch { /* нет API */ }
-  return `Звук: ${st} · трек: ${tr}${ios}`;
-}
+/** Первое касание или клавиша: браузеры дают включить звук только после жеста пользователя. */
+export function unlock() { ac(); }
 
 // Свернули игру — звук на паузе (и музыка, и дождь), вернулись — продолжается с того же места.
 document.addEventListener('visibilitychange', () => {

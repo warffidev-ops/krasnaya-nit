@@ -340,11 +340,7 @@ function secSettings() {
     ${sw('music', mOn, 'Музыка', musicSub(), vol)}
     ${sw('snd', snd, 'Звуки', 'Шелест бумаги, печатная машинка, штамп и сигналы находок')}
     ${sw('rain', rain, 'Дождь', snd ? 'Тихий шум дождя на фоне' : rain ? 'Зазвучит, когда вы включите звуки' : 'Тихий шум дождя на фоне — играет, когда включены звуки')}
-  </ul>
-  <div class="set-diag sec-narrow">
-    <button class="tb" data-a="sndtest">Проверить звук</button>
-    <p class="small muted" id="sndStatus" aria-live="polite">${esc(sfx.status())}</p>
-  </div>`;
+  </ul>`;
 }
 
 /** Подсказка про установку: только в Safari на iPhone/iPad, вне Claude и не из уже установленного приложения. */
@@ -803,7 +799,6 @@ document.addEventListener('click', async e => {
   switch (a) {
     case 'snd': S.settings.sfx = !S.settings.sfx; sfx.setSound(S.settings.sfx); if (S.settings.sfx && S.settings.rain) sfx.setRain(true); save('profile'); render(); keepFocus(a); break;
     case 'rain': S.settings.rain = !S.settings.rain; sfx.setRain(S.settings.rain); save('profile'); render(); keepFocus(a); break;
-    case 'sndtest': sfx.test(); setTimeout(() => { const st = $('#sndStatus'); if (st) st.textContent = sfx.status(); }, 400); break;
     case 'music': S.settings.music = !musOn(); save('profile'); render(); keepFocus(a); break;
     case 'mute': { const v = !(S.settings.sfx || musOn()); S.settings.sfx = S.settings.music = v; sfx.setSound(v); if (v && S.settings.rain) sfx.setRain(true); save('profile'); render(); keepFocus(a); break; }
     case 'gen': newGen(); break;
@@ -892,14 +887,10 @@ function start(d) {
   S.ui.sec = null; // игра всегда открывается на стартовом меню (или в открытом деле)
   sfx.setSound(S.settings.sfx);
   render();
-  // Звук, дождь и музыка ждут жеста пользователя: на iPhone это отпускание пальца (touchend) или click.
-  // Ловим на фазе захвата — раньше обработчиков игры, чтобы и самый первый щелчок уже был слышен.
-  sfx.setRain(S.settings.rain);
-  for (const ev of ['touchend', 'click', 'keydown']) addEventListener(ev, () => sfx.unlock(), { capture: true, passive: true });
-  addEventListener('musicstate', () => {
-    const el = $('#musSub'); if (el) el.textContent = musicSub();
-    const st = $('#sndStatus'); if (st) st.textContent = sfx.status();
-  });
+  // Звук, дождь и музыка требуют жеста пользователя: на iPhone считается только касание с отпусканием (click)
+  addEventListener('pointerdown', () => { if (S.settings.rain) sfx.setRain(true); }, { once: true });
+  for (const ev of ['pointerdown', 'click', 'keydown']) addEventListener(ev, () => sfx.unlock(), { passive: true });
+  addEventListener('musicstate', () => { const el = $('#musSub'); if (el) el.textContent = musicSub(); });
   startAI();
   // Вне Claude ИИ идёт через сеть: если её не было при запуске, пробуем ещё раз позже и когда она появится
   addEventListener('online', () => { if (aiState === 'off') startAI(9); if (Auth.user() && !dbOn()) linkCloud(); });
