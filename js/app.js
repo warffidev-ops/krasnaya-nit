@@ -60,7 +60,7 @@ function closeDoc() { const o = $('#doc'); o.classList.remove('on'); o.hidden = 
 
 /* ─────────────── экраны ─────────────── */
 function render() {
-  applyMusic();
+  applyAudio();
   if (S.ui.scr === 'case' && getCase(S.ui.id)) renderCase(); else { S.ui.scr = 'menu'; renderMenu(); }
 }
 /** После перехода фокус — на заголовок раздела или первую строку меню (для клавиатуры и экранного диктора). */
@@ -121,7 +121,15 @@ const SECTIONS = { cases: 'Выбрать дело', profile: 'Профиль', 
 // В старых сохранениях полей music/vol нет: музыка по умолчанию включена на 60 %.
 const musOn = () => S.settings.music !== false;
 const musVol = () => Number.isFinite(S.settings.vol) ? S.settings.vol : 60;
-const applyMusic = () => sfx.setMusic(musOn(), musVol() / 100);
+/** Атмосфера: ключ настройки, название, что слышно. Громкость общая (S.settings.ambVol, по умолчанию 60 %). */
+const AMBS = [['rain', 'Дождь', 'Капли по стеклу и шум ливня за окном'], ['thunder', 'Гроза', 'Далёкие раскаты грома — хорошо вместе с дождём'],
+  ['fire', 'Камин', 'Треск огня и поленьев'], ['clock', 'Часы', 'Тиканье настенных часов в тишине кабинета']];
+const ambVol = () => Number.isFinite(S.settings.ambVol) ? S.settings.ambVol : 60;
+function applyAudio() {
+  sfx.setMusic(musOn(), musVol() / 100);
+  sfx.setAmbVolume(ambVol() / 100);
+  for (const [k] of AMBS) sfx.setAmb(k, !!S.settings[k]);
+}
 const musicSub = () => sfx.musicState() === 'error' ? 'Трек не загрузился — проверьте интернет и откройте игру заново'
   : sfx.musicState() === 'loading' && musOn() ? 'Загружается…' : 'Фоновая тема, играет по кругу без пауз';
 
@@ -167,12 +175,14 @@ function renderMenu() {
   $('#app').innerHTML = topBar() + (sec ? secScreen(sec) : homeScreen()) + `
   <footer class="band foot"><div class="wrap"><p class="muted small">Прогресс сохраняется автоматически${S._db ? (Auth.user() ? ' в аккаунте и на этом устройстве' : ' в вашей личной базе и в браузере') : Auth.user() ? ' на этом устройстве; с аккаунтом синхронизируется, когда есть связь' : ' в браузере'}.</p></div></footer>`;
   $('#detName')?.addEventListener('input', e => { S.profile.name = e.target.value.slice(0, 30) || 'Детектив'; save('profile'); });
-  const vol = $('#musVol');
-  vol?.addEventListener('input', () => {
-    const v = +vol.value; S.settings.vol = v; sfx.setMusicVolume(v / 100);
-    vol.style.setProperty('--p', v + '%'); vol.setAttribute('aria-valuetext', v + '%'); $('#musVolOut').textContent = v + '%';
-  });
-  vol?.addEventListener('change', () => save('profile'));
+  for (const [id, key, apply] of [['musVol', 'vol', v => sfx.setMusicVolume(v / 100)], ['ambVol', 'ambVol', v => sfx.setAmbVolume(v / 100)]]) {
+    const el = $('#' + id); if (!el) continue;
+    el.addEventListener('input', () => {
+      const v = +el.value; S.settings[key] = v; apply(v);
+      el.style.setProperty('--p', v + '%'); el.setAttribute('aria-valuetext', v + '%'); $(`#${id}Out`).textContent = v + '%';
+    });
+    el.addEventListener('change', () => save('profile'));
+  }
 }
 
 function topBar() {
@@ -196,7 +206,7 @@ function homeScreen() {
     ['sec', 'awards', 'Достижения', `получено ${got} из ${bd.length}`],
     ['sec', 'stats', 'Статистика', closed ? `раскрыто ${st.solved} · точность ${st.acc}%` : 'пока пусто'],
     ['sec', 'history', 'История', closed ? `закрытых дел: ${closed}` : 'пока пусто'],
-    ['sec', 'settings', 'Настройки', `музыка ${musOn() ? musVol() + '%' : 'выкл'} · звуки ${S.settings.sfx ? 'вкл' : 'выкл'} · дождь ${S.settings.rain ? 'вкл' : 'выкл'}`]
+    ['sec', 'settings', 'Настройки', `музыка ${musOn() ? musVol() + '%' : 'выкл'} · звуки ${S.settings.sfx ? 'вкл' : 'выкл'} · ${AMBS.filter(([k]) => S.settings[k]).map(([, t]) => t.toLowerCase()).join(', ') || 'атмосфера выкл'}`]
   ].filter(Boolean);
   return `<section class="hero band home"><div class="wrap hero-in">
     <div class="hero-txt">
@@ -325,21 +335,23 @@ function secHistory() {
 }
 
 /** После перерисовки фокус остаётся на нажатом переключателе — иначе клавиатура и диктор теряют место. */
-const keepFocus = a => $(`#app [data-a="${a}"]`)?.focus({ preventScroll: true });
+const keepFocus = (a, v) => $(`#app [data-a="${a}"]${v ? `[data-v="${v}"]` : ''}`)?.focus({ preventScroll: true });
 
 /** «Настройки»: музыка с громкостью, звуки и шум дождя (раньше звук и дождь были кнопками в шапке). */
 function secSettings() {
-  const sw = (a, on, title, sub, extra = '') => `<li class="set-card${on ? ' on' : ''}"><button class="set-row" role="switch" aria-checked="${on}" data-a="${a}">
+  const sw = (a, on, title, sub, extra = '', v = '') => `<li class="set-card${on ? ' on' : ''}"><button class="set-row" role="switch" aria-checked="${on}" data-a="${a}"${v ? ` data-v="${v}"` : ''}>
       <span class="set-t">${title}<small${a === 'music' ? ' id="musSub"' : ''}>${sub}</small></span><span class="sw" aria-hidden="true"></span></button>${extra}</li>`;
-  const { sfx: snd, rain } = S.settings, mOn = musOn(), v = musVol();
-  const vol = `<div class="set-vol${mOn ? '' : ' off'}">
-      <label for="musVol">Громкость</label>
-      <input type="range" class="vol" id="musVol" min="0" max="100" step="5" value="${v}" style="--p:${v}%" aria-valuetext="${v}%"${mOn ? '' : ' disabled'}>
-      <output for="musVol" id="musVolOut">${v}%</output></div>`;
+  const slider = (id, v, enabled, label) => `<div class="set-vol${enabled ? '' : ' off'}">
+      <label for="${id}">${label}</label>
+      <input type="range" class="vol" id="${id}" min="0" max="100" step="5" value="${v}" style="--p:${v}%" aria-valuetext="${v}%"${enabled ? '' : ' disabled'}>
+      <output for="${id}" id="${id}Out">${v}%</output></div>`;
+  const snd = S.settings.sfx, mOn = musOn(), anyAmb = AMBS.some(([k]) => S.settings[k]);
   return `<ul class="set-list sec-narrow">
-    ${sw('music', mOn, 'Музыка', musicSub(), vol)}
+    ${sw('music', mOn, 'Музыка', musicSub(), slider('musVol', musVol(), mOn, 'Громкость'))}
     ${sw('snd', snd, 'Звуки', 'Шелест бумаги, печатная машинка, штамп и сигналы находок')}
-    ${sw('rain', rain, 'Дождь', snd ? 'Тихий шум дождя на фоне' : rain ? 'Зазвучит, когда вы включите звуки' : 'Тихий шум дождя на фоне — играет, когда включены звуки')}
+    <li class="set-h"><h2>Атмосфера</h2><p class="small muted">${snd ? 'Фоновые звуки места — включайте любые вместе.' : 'Играет, когда включены «Звуки».'}</p></li>
+    ${AMBS.map(([k, t, sub]) => sw('amb', !!S.settings[k], t, sub, '', k)).join('')}
+    <li class="set-card${anyAmb && snd ? ' on' : ''}">${slider('ambVol', ambVol(), anyAmb && snd, 'Громкость')}</li>
   </ul>`;
 }
 
@@ -797,10 +809,10 @@ document.addEventListener('click', async e => {
   const t = e.target.closest('[data-a]'); if (!t) return;
   const a = t.dataset.a, v = t.dataset.v;
   switch (a) {
-    case 'snd': S.settings.sfx = !S.settings.sfx; sfx.setSound(S.settings.sfx); if (S.settings.sfx && S.settings.rain) sfx.setRain(true); save('profile'); render(); keepFocus(a); break;
-    case 'rain': S.settings.rain = !S.settings.rain; sfx.setRain(S.settings.rain); save('profile'); render(); keepFocus(a); break;
+    case 'snd': S.settings.sfx = !S.settings.sfx; sfx.setSound(S.settings.sfx); save('profile'); render(); keepFocus(a); break;
+    case 'amb': if (AMBS.some(([k]) => k === v)) { S.settings[v] = !S.settings[v]; save('profile'); render(); keepFocus(a, v); } break;
     case 'music': S.settings.music = !musOn(); save('profile'); render(); keepFocus(a); break;
-    case 'mute': { const v = !(S.settings.sfx || musOn()); S.settings.sfx = S.settings.music = v; sfx.setSound(v); if (v && S.settings.rain) sfx.setRain(true); save('profile'); render(); keepFocus(a); break; }
+    case 'mute': { const v = !(S.settings.sfx || musOn()); S.settings.sfx = S.settings.music = v; sfx.setSound(v); save('profile'); render(); keepFocus(a); break; }
     case 'gen': newGen(); break;
     case 'case-info': { const C = getCase(v); if (C) caseInfo(C); break; }
     case 'open': closeDlg(); { const L = getCase(v); if (isLocked(L)) { toast(lockText(starsOf(L))); break; } }
@@ -888,7 +900,6 @@ function start(d) {
   sfx.setSound(S.settings.sfx);
   render();
   // Звук, дождь и музыка требуют жеста пользователя: на iPhone считается только касание с отпусканием (click)
-  addEventListener('pointerdown', () => { if (S.settings.rain) sfx.setRain(true); }, { once: true });
   for (const ev of ['pointerdown', 'click', 'keydown']) addEventListener(ev, () => sfx.unlock(), { passive: true });
   addEventListener('musicstate', () => { const el = $('#musSub'); if (el) el.textContent = musicSub(); });
   startAI();

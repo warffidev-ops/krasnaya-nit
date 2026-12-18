@@ -123,6 +123,11 @@ textarea { resize: vertical; }
 .vol::-moz-range-progress { height: 4px; border-radius: 2px; background: var(--red); }
 .vol::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #f3ece4; box-shadow: 0 1px 5px #000b; }
 .vol:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; border-radius: 4px; }
+.set-card > .set-vol:first-child { border-top: 0; padding-top: 14px; }
+/* Заголовок группы «Атмосфера» внутри списка настроек */
+.set-h { margin-top: 14px; padding: 0 2px; }
+.set-h h2 { margin: 0 0 3px; font: 600 13px/1.2 var(--f-ui); letter-spacing: .16em; text-transform: uppercase; color: var(--red); }
+.set-h p { margin: 0; }
 @media (prefers-reduced-motion: reduce) { .sw, .sw::after { transition: none; } }
 .pf-sum { list-style: none; padding: 0; margin: 8px 0 18px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pf-sum li { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; font-size: 14px; color: var(--mut); }

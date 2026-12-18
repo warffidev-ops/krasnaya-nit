@@ -1,6 +1,8 @@
-// Звуковые эффекты на Web Audio — синтез без внешних файлов.
+// Звуковые эффекты на Web Audio — синтез без внешних файлов. Атмосфера (дождь, гроза, камин, часы) — в amb.js.
 
-let ctx = null, rainNode = null, on = true;
+import * as AMB from './amb.js';
+
+let ctx = null, on = true;
 
 const ac = () => {
   if (!ctx) {
@@ -74,22 +76,94 @@ export function play(name) {
   try { const c = ac(); if (c && SOUNDS[name]) SOUNDS[name](c, c.currentTime + 0.01); } catch { /* звук необязателен */ }
 }
 
-export function setSound(v) { on = v; syncSession(); if (!v) setRain(false); }
+export function setSound(v) {
+  on = v; syncSession();
+  for (const k in amb) if (v && amb[k].want) ambStart(k); else ambStop(k);
+}
 
-/** Фоновый дождь: отфильтрованный шум. */
-export function setRain(v) {
-  try {
-    if (v && on && !rainNode) {
-      const c = ac(); if (!c) return;
-      const n = noise(c, 4); n.loop = true;
-      const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1200;
-      const g = c.createGain(); g.gain.value = 0.05;
-      n.connect(f); f.connect(g); g.connect(c.destination); n.start();
-      rainNode = { n, g };
-    } else if (!v && rainNode) {
-      rainNode.n.stop(); rainNode = null;
+/* ─────────────── атмосфера ─────────────── */
+// Дождь, камин и часы — петли, посчитанные один раз (amb.js); гром — отдельные раскаты, каждый раз новые.
+// Всё идёт через общую шину с громкостью «Атмосферы». Без включённых «Звуков» атмосфера молчит,
+// но помнит, что включена, и возвращается вместе со звуками.
+const AMB_SR = 24000; // для шума дождя и треска огня этого хватает, а считать вдвое быстрее
+const AMB_LEVEL = { rain: 0.028, fire: 0.028, clock: 0.16, thunder: 0.34 };
+const amb = { rain: { want: false }, thunder: { want: false }, fire: { want: false }, clock: { want: false } };
+const bufs = {};
+let ambBus = null, ambVol = 0.6;
+/** Ползунок 0…1 → усиление шины: 60 % — задуманный уровень, 100 % — почти втрое громче. */
+const ambGain = v => (Math.max(0, v) / 0.6) ** 2;
+
+function bus(c) {
+  if (!ambBus) { ambBus = c.createGain(); ambBus.gain.value = ambGain(ambVol); ambBus.connect(c.destination); }
+  return ambBus;
+}
+function toBuffer(c, chs) {
+  const b = c.createBuffer(chs.length, chs[0].length, AMB_SR);
+  chs.forEach((d, i) => b.getChannelData(i).set(d));
+  return b;
+}
+
+function ambStart(name) {
+  const a = amb[name];
+  if (a.node || a.timer) return;
+  const c = ac(); if (!c) return;
+  if (name === 'thunder') { thunderNext(true); return; }
+  let b;
+  try { b = bufs[name] ||= toBuffer(c, AMB[name](AMB_SR)); } catch { return; }
+  const s = c.createBufferSource(), g = c.createGain();
+  s.buffer = b; s.loop = true; g.gain.value = 0.0001;
+  s.connect(g); g.connect(bus(c));
+  s.start(0, Math.random() * b.duration); // с разного места — петли разных звуков не совпадают
+  g.gain.setTargetAtTime(AMB_LEVEL[name], c.currentTime, 0.4);
+  a.node = { s, g };
+}
+
+function ambStop(name) {
+  const a = amb[name];
+  if (a.timer) { clearTimeout(a.timer); a.timer = null; }
+  for (const nd of [a.node, ...(a.claps || [])]) {
+    if (!nd) continue;
+    try { const t = ctx.currentTime; nd.g.gain.setTargetAtTime(0.0001, t, 0.2); nd.s.stop(t + 1.2); } catch { /* уже остановлен */ }
+  }
+  a.node = null; a.claps = [];
+}
+
+/** Следующий раскат грома через 14–40 с (первый — через 2–7 с). Пока звук на паузе, раскаты не копятся. */
+function thunderNext(first) {
+  const a = amb.thunder;
+  a.timer = setTimeout(() => {
+    a.timer = null;
+    if (!a.want || !on) return;
+    const c = ctx;
+    if (c && c.state === 'running' && !document.hidden) {
+      try {
+        const s = c.createBufferSource(), g = c.createGain();
+        s.buffer = toBuffer(c, AMB.thunder(AMB_SR, Math.floor(Math.random() * 1e9)));
+        g.gain.value = AMB_LEVEL.thunder * (0.55 + Math.random() * 0.45);
+        s.connect(g); g.connect(bus(c)); s.start();
+        const nd = { s, g };
+        (a.claps ||= []).push(nd);
+        s.onended = () => { a.claps = (a.claps || []).filter(x => x !== nd); };
+      } catch { /* без грома */ }
     }
-  } catch { rainNode = null; }
+    thunderNext(false);
+  }, (first ? 2 + Math.random() * 5 : 14 + Math.random() * 26) * 1000);
+}
+
+/** Включить или выключить атмосферный звук: 'rain' | 'thunder' | 'fire' | 'clock'. Звать можно сколько угодно раз. */
+export function setAmb(name, v) {
+  const a = amb[name]; if (!a) return;
+  a.want = !!v;
+  if (a.want && on) ambStart(name); else ambStop(name);
+}
+export const setRain = v => setAmb('rain', v);
+/** Для проверки: что из атмосферы сейчас звучит ('loop' — петля, 'timer' — ждёт раската грома). */
+export const ambInfo = () => Object.fromEntries(Object.entries(amb).map(([k, a]) => [k, a.node ? 'loop' : a.timer ? 'timer' : 'off']));
+
+/** Громкость всей атмосферы, 0…1. */
+export function setAmbVolume(v) {
+  ambVol = v;
+  if (ambBus && ctx) ambBus.gain.setTargetAtTime(ambGain(v), ctx.currentTime, 0.05);
 }
 
 /* ─────────────── музыка ─────────────── */
